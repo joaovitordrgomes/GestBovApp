@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -563,3 +564,33 @@ fun SecaoCaderneta(
         conteudo()
     }
 }
+
+/** Topo de uma página da caderneta: "Voltar", título grande, apoio e a régua. */
+@Composable
+fun CabecalhoPagina(
+    titulo: String,
+    subtitulo: String?,
+    onVoltar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .heightIn(min = Grade.alvoMinimo)
+                .clickable(onClick = onVoltar)
+                .semantics { contentDescription = "Voltar" },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Voltar", style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 15.sp), color = TextPrimary)
+        }
+        Text(titulo, style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 28.sp), color = TextPrimary)
+        if (!subtitulo.isNullOrBlank()) {
+            Text(subtitulo, modifier = Modifier.padding(top = 2.dp), style = TextStyle(fontFamily = Inter, fontSize = 15.sp), color = TextSecondary)
+        }
+        Spacer(Modifier.height(12.dp))
+        Regua()
+    }
+}
+

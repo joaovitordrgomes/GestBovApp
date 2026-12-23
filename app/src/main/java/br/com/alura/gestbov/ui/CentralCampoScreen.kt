@@ -91,13 +91,11 @@ fun CentralCampoScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BotaoCircular(Icons.AutoMirrored.Outlined.ArrowBack, "Voltar", onVoltar)
-                Column(Modifier.weight(1f)) {
-                    Text("Dispositivos", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Text("Conexões dos equipamentos de campo", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                }
-            }
+            br.com.alura.gestbov.ui.caderneta.CabecalhoPagina(
+                titulo = "Bastão e balança",
+                subtitulo = "O que está ligado e o que fazer quando desliga",
+                onVoltar = onVoltar
+            )
         }
 
         item {
@@ -175,21 +173,15 @@ fun AlertasScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BotaoCircular(Icons.AutoMirrored.Outlined.ArrowBack, "Voltar", onVoltar)
-                Column(Modifier.weight(1f)) {
-                    Text("Alertas", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Text(
-                        text = when (val n = alertas.quePedemAtencao()) {
-                            0 -> "Nada pedindo atenção"
-                            1 -> "1 pede atenção"
-                            else -> "$n pedem atenção"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-            }
+            br.com.alura.gestbov.ui.caderneta.CabecalhoPagina(
+                titulo = "Alertas",
+                subtitulo = when (val n = alertas.quePedemAtencao()) {
+                    0 -> "Nada pedindo atenção"
+                    1 -> "1 pede atenção"
+                    else -> "$n pedem atenção"
+                },
+                onVoltar = onVoltar
+            )
         }
 
         if (alertas.isEmpty()) {

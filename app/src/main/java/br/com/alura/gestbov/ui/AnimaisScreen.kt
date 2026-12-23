@@ -1421,43 +1421,31 @@ private fun IconeEmDestaque(tamanho: Dp = 64.dp, conteudo: @Composable () -> Uni
 
 @Composable
 private fun EstadoVazio(onCadastrar: (() -> Unit)?) {
+    // brinco tracejado com o "1": mostra o que vai aparecer aqui
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        IconeEmDestaque {
-            Icon(
-                imageVector = Icons.Outlined.Sell,
-                contentDescription = null,
-                tint = AccentText,
-                modifier = Modifier.size(30.dp)
-            )
-        }
-        Spacer(Modifier.height(4.dp))
+        br.com.alura.gestbov.ui.caderneta.Brinco("1", largura = 112.dp, estado = br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Esperando)
         Text(
-            text = "Nenhum animal cadastrado",
-            style = MaterialTheme.typography.titleMedium,
+            text = "Nenhum animal ainda",
+            style = MaterialTheme.typography.headlineSmall,
             color = TextPrimary
         )
         if (onCadastrar != null) Text(
-            text = "Toque em Cadastrar animais para registrar o primeiro. Dá para cadastrar vários em sequência.",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "Cadastre o primeiro no curral. O próximo brinco já vem preenchido.",
+            style = MaterialTheme.typography.bodyLarge,
             color = TextSecondary,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
-        if (onCadastrar != null) Button(
-            onClick = onCadastrar,
-            modifier = Modifier.heightIn(min = 52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = PrimaryGreen,
-                contentColor = OnBrand
-            )
-        ) { Text("Cadastrar animais") }
+        if (onCadastrar != null) br.com.alura.gestbov.ui.caderneta.BotaoPrincipal(
+            texto = "Cadastrar o primeiro",
+            onClick = onCadastrar
+        )
     }
 }
 

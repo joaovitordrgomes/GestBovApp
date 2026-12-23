@@ -679,7 +679,12 @@ fun PesagemScreen(
     // ------------------------------------------------------------------ caderneta de curral
     // O último animal que entrou na lista fica na tela, com o selo, até o bastão ler o próximo.
     var mostrarAnotado by remember { mutableStateOf(false) }
-    LaunchedEffect(pesagens.size) { mostrarAnotado = pesagens.isNotEmpty() }
+    // só quando a lista cresce (desfazer não mostra o anterior como "anotado")
+    var tamanhoAnterior by remember { mutableStateOf(pesagens.size) }
+    LaunchedEffect(pesagens.size) {
+        mostrarAnotado = pesagens.size > tamanhoAnterior
+        tamanhoAnterior = pesagens.size
+    }
     LaunchedEffect(animalId) { if (animalId != null) mostrarAnotado = false }
     var digitandoBrinco by rememberSaveable { mutableStateOf(false) }
     var digitandoPeso by rememberSaveable { mutableStateOf(false) }

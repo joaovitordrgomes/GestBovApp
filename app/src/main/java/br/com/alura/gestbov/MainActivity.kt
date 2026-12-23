@@ -546,6 +546,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     },
                                                     onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.INICIAL; tela = Tela.CADASTRO },
+                                                    onCadastrar = { rfidNovo = null; origemCadastro = Tela.INICIAL; tela = Tela.CADASTRO },
                                                     onAbrirAparencia = { aparenciaAberta = true },
                                                     resumoDia = resumoDia,
                                                     operacoesAtivas = operacoesAtivas,

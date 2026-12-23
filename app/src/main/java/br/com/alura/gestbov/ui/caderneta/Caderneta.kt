@@ -404,6 +404,8 @@ fun FaixaInferior(
     modifier: Modifier = Modifier,
     texto: String? = null,
     tituloGrande: Boolean = tipo == TipoAviso.Confira || tipo == TipoAviso.Erro,
+    /** false quando a faixa fica acima de outra coisa (o botão de baixo já cuida da barra do sistema). */
+    comBarraDoSistema: Boolean = true,
     direita: (@Composable () -> Unit)? = null,
     acoes: (@Composable ColumnScope.() -> Unit)? = null
 ) {
@@ -413,8 +415,8 @@ fun FaixaInferior(
             .fillMaxWidth()
             .background(c.fundo, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .semantics { liveRegion = if (tipo == TipoAviso.Salvo || tipo == TipoAviso.Informacao) LiveRegionMode.Polite else LiveRegionMode.Assertive }
-            .navigationBarsPadding()
-            .padding(start = Grade.margem, end = Grade.margem, top = 20.dp, bottom = 24.dp),
+            .then(if (comBarraDoSistema) Modifier.navigationBarsPadding() else Modifier)
+            .padding(start = Grade.margem, end = Grade.margem, top = 20.dp, bottom = if (comBarraDoSistema) 24.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = if (texto == null) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

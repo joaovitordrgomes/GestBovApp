@@ -3,6 +3,28 @@
 package br.com.alura.gestbov.ui
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material3.HorizontalDivider
+import br.com.alura.gestbov.ui.caderneta.AvisoNaPagina
+import br.com.alura.gestbov.ui.caderneta.BotaoPrincipal
+import br.com.alura.gestbov.ui.caderneta.BotaoSecundario
+import br.com.alura.gestbov.ui.caderneta.BotaoTexto
+import br.com.alura.gestbov.ui.caderneta.Brinco
+import br.com.alura.gestbov.ui.caderneta.CorAcao
+import br.com.alura.gestbov.ui.caderneta.CorSobreAcao
+import br.com.alura.gestbov.ui.caderneta.EstadoBrinco
+import br.com.alura.gestbov.ui.caderneta.FaixaInferior
+import br.com.alura.gestbov.ui.caderneta.Grade
+import br.com.alura.gestbov.ui.caderneta.LinhaCaderneta
+import br.com.alura.gestbov.ui.caderneta.NumeroGrande
+import br.com.alura.gestbov.ui.caderneta.Regua
+import br.com.alura.gestbov.ui.caderneta.Riscos
+import br.com.alura.gestbov.ui.caderneta.TipoAviso
+import br.com.alura.gestbov.ui.theme.AccentIcon
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -654,89 +676,135 @@ fun PesagemScreen(
         mapOf("pesagem.balanca" to 1, "pesagem.animal" to 2)
     }
 
+    // ------------------------------------------------------------------ caderneta de curral
+    // O último animal que entrou na lista fica na tela, com o selo, até o bastão ler o próximo.
+    var mostrarAnotado by remember { mutableStateOf(false) }
+    LaunchedEffect(pesagens.size) { mostrarAnotado = pesagens.isNotEmpty() }
+    LaunchedEffect(animalId) { if (animalId != null) mostrarAnotado = false }
+    var digitandoBrinco by rememberSaveable { mutableStateOf(false) }
+    var digitandoPeso by rememberSaveable { mutableStateOf(false) }
+    var vendoLista by remember { mutableStateOf(false) }
+    val escolhendoAgora = conferencia == null && !pesagemAvulsa && lotes.isNotEmpty()
+    val anotado = if (animal == null && mostrarAnotado) pesagens.firstOrNull() else null
+    val animalAnotado = anotado?.let { p -> animais.firstOrNull { it.id == p.animalId } }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
         topBar = {
-            CabecalhoManejo(
-                titulo = "Pesagem",
-                subtitulo = "Balança no curral",
-                aplicados = pesagens.size,
-                onVoltar = tentarSair,
-                rotuloContador = "pesados"
-            )
-        },
-        bottomBar = {
             Column(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
-                    .shadow(8.dp)
-                    .background(Surface)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .background(Background)
+                    .statusBarsPadding()
+                    .padding(horizontal = Grade.margem)
             ) {
-                aviso?.let { AvisoComAcao(it.texto, it.erro, it.acao) }
-
-                if (fotos != null) {
-                    AcaoFotoPesagem(
-                        alvo = alvoFoto,
-                        fotos = fotos,
-                        onAviso = { texto, acao -> aviso = AvisoPesagem(texto, erro = false, acao = acao) }
-                    )
-                }
-
-                if (pesagens.isNotEmpty() && !ocupado) {
-                    TextButton(
-                        onClick = {
-                            val ultima = pesagens.firstOrNull()
-                            if (ultima != null) {
-                                pesagens.remove(ultima)
-                                aviso = AvisoPesagem("Última pesagem do brinco ${ultima.brinco} desfeita.", erro = false)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                    ) {
-                        Text("Desfazer última pesagem", color = AccentText)
-                    }
-                }
-
-                if (!online) {
-                    Text(
-                        text = "Sem internet: pode continuar pesando. As pesagens ficam guardadas " +
-                                "no celular e sobem quando a rede voltar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarningText
-                    )
-                }
-
-                Button(
-                    onClick = { finalizar() },
-                    enabled = temNaoSalvas && !ocupado && confirmarVariacao == null && sessaoRestaurada,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .alvoTour("pesagem.registrar"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryGreen,
-                        contentColor = OnBrand,
-                        disabledContainerColor = PrimaryGreen.copy(alpha = 0.4f),
-                        disabledContentColor = OnBrand
-                    )
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    TextButton(
+                        onClick = tentarSair,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(start = 0.dp, end = 12.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = TextPrimary)
+                        Text(
+                            if (temNaoSalvas) "Pausar" else "Voltar",
+                            modifier = Modifier.padding(start = 6.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Text(
                         text = when {
-                            finalizando -> "Salvando…"
-                            !temNaoSalvas -> "Pese um animal para começar"
-                            else -> "Finalizar e salvar · $totalParaSalvar " +
-                                    if (totalParaSalvar == 1) "pesagem" else "pesagens"
+                            lote != null -> br.com.alura.gestbov.data.rotuloEstagio(lote!!)
+                            pesagemAvulsa -> "Pesagem avulsa"
+                            else -> "Pesagem"
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        // letra grande: quebra em 2 linhas em vez de cortar ("Pese um animal para começ…")
-                        maxLines = if (letraGrande()) 2 else 1,
-                        textAlign = TextAlign.Center,
+                        color = TextPrimary,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (conferencia != null && conferencia.total > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Riscos(conferencia.pesados, conferencia.total, Modifier.weight(1f))
+                        Text(
+                            "${conferencia.pesados}/${conferencia.total}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                    }
+                } else if (pesagens.isNotEmpty()) {
+                    Text(
+                        "${pesagens.size} na lista",
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                }
+                Regua()
+            }
+        },
+        bottomBar = {
+            if (!escolhendoAgora) Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Background)
+            ) {
+                if (anotado != null && !ocupado && aviso?.erro != true) {
+                    FaixaInferior(
+                        tipo = TipoAviso.Salvo,
+                        titulo = "Anotado: ${anotado.brinco} · ${textoKg(anotado.peso)} kg",
+                        texto = "Passe o bastão no próximo",
+                        comBarraDoSistema = false,
+                        direita = {
+                            OutlinedButton(
+                                onClick = {
+                                    pesagens.remove(anotado)
+                                    aviso = AvisoPesagem("Pesagem do brinco ${anotado.brinco} desfeita.", erro = false)
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(2.dp, SuccessText)
+                            ) { Text("Desfazer", color = SuccessText, style = MaterialTheme.typography.titleSmall) }
+                        }
+                    )
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Grade.margem, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    aviso?.takeIf { anotado == null || it.erro }?.let { AvisoComAcao(it.texto, it.erro, it.acao) }
+                    if (fotos != null) {
+                        AcaoFotoPesagem(
+                            alvo = alvoFoto,
+                            fotos = fotos,
+                            onAviso = { texto, acao -> aviso = AvisoPesagem(texto, erro = false, acao = acao) }
+                        )
+                    }
+                    BotaoPrincipal(
+                        texto = when {
+                            finalizando -> "Salvando…"
+                            !temNaoSalvas -> "Pese um animal para começar"
+                            else -> "Finalizar e salvar · $totalParaSalvar"
+                        },
+                        onClick = { finalizar() },
+                        habilitado = temNaoSalvas && !ocupado && confirmarVariacao == null && sessaoRestaurada,
+                        comSeta = false,
+                        modifier = Modifier.alvoTour("pesagem.registrar")
                     )
                 }
             }
@@ -747,327 +815,317 @@ fun PesagemScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                // teclado aberto: a lista encolhe (sem contar a barra de baixo) e o campo sobe
                 .consumeWindowInsets(padding)
                 .imePadding(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = Grade.margem, end = Grade.margem, top = 8.dp, bottom = 24.dp)
         ) {
-            // ------------------------------------------------ 1. lote
+            if (escolhendoAgora) {
+                // ------------------------------------------------ 1. de onde vem o gado
+                item {
+                    Text(
+                        "De qual estágio é o gado?",
+                        modifier = Modifier.padding(top = 16.dp),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = TextPrimary
+                    )
+                    Text(
+                        "Toque no estágio. O app mostra quem já foi pesado e quem falta.",
+                        modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSecondary
+                    )
+                }
+                items(lotes, key = { it.nome }) { l ->
+                    val ultimo = ehUltimoUsado(l.nome, UltimosUsados.lote)
+                    LinhaCaderneta(
+                        titulo = l.nome,
+                        apoio = (if (ultimo) "último usado · " else "") +
+                                if (l.quantidade == 1) "1 animal" else "${l.quantidade} animais",
+                        alturaMinima = 64.dp,
+                        onClick = { lote = l.nome; pesagemAvulsa = false },
+                        fim = {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AccentIcon)
+                        }
+                    )
+                }
+                item {
+                    BotaoTexto(
+                        "Pesar sem estágio",
+                        onClick = { pesagemAvulsa = true },
+                        modifier = Modifier.padding(top = 12.dp),
+                        cor = TextSecondary
+                    )
+                }
+                return@LazyColumn
+            }
+
+            // ------------------------------------------------ 2. o animal (brinco)
             item {
-                val escolhendoAgora = conferencia == null && !pesagemAvulsa
-                CartaoPesagem(
-                    numero = 1,
-                    titulo = "Estágio",
-                    subtitulo = if (escolhendoAgora) "Comece aqui: escolha o estágio para saber quem falta pesar"
-                    else "Escolha o estágio para saber quem falta pesar",
-                    acao = {
-                        if (!escolhendoAgora) {
-                            TextButton(onClick = { escolhendoLote = true }) {
-                                Text(if (lote == null) "Escolher" else "Trocar", color = AccentText)
-                            }
-                        }
-                    }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 18.dp)
+                        .alvoTour("pesagem.animal"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    if (conferencia != null) {
-                        UltimaPesagemDoLote(ultima)
-                        ConferenciaDoLote(conferencia)
-                        TextButton(onClick = { lote = null; pesagemAvulsa = true }) {
-                            Text("Pesar sem estágio", color = TextSecondary)
-                        }
-                    } else if (pesagemAvulsa) {
-                        Text(
-                            text = "Pesagem avulsa (sem estágio).",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                    val mostrado = animal ?: animalAnotado
+                    when {
+                        animal != null -> Brinco(
+                            animal.brinco,
+                            largura = 96.dp,
+                            estado = if (animalForaDoLote) EstadoBrinco.Confira else EstadoBrinco.Lido
                         )
-                    } else if (lotes.isEmpty()) {
-                        Text(
-                            text = "Nenhum animal com estágio cadastrado: a pesagem será avulsa.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    } else {
-                        // os lotes já na tela: um toque escolhe (botão grande, para usar de luva)
-                        lotes.take(LOTES_NA_TELA).forEach { l ->
-                            OutlinedButton(
-                                onClick = { lote = l.nome; pesagemAvulsa = false },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
+                        animalAnotado != null -> Brinco(animalAnotado.brinco, largura = 96.dp, estado = EstadoBrinco.Salvo)
+                        else -> Brinco("?", largura = 96.dp, estado = EstadoBrinco.Esperando)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (mostrado == null) {
+                            Text(
+                                "Passe o bastão na orelha",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = TextPrimary
+                            )
+                            BotaoBastao(bastao, compacto = false)
+                        } else {
+                            val detalhe = listOf(mostrado.raca, mostrado.categoria)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            if (detalhe.isNotEmpty()) {
+                                Text(detalhe, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            }
+                            val anterior = if (anotado != null && anotado.animalId == mostrado.id) anotado.anterior else mostrado.pesoAtual
+                            Text(
+                                "Último peso: ${formatarPeso(anterior)}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextSecondary
+                            )
+                            if (jaPesado) {
                                 Text(
-                                    text = l.nome,
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val ultimo = ehUltimoUsado(l.nome, UltimosUsados.lote)
-                                Text(
-                                    text = (if (ultimo) "último usado · " else "") +
-                                            if (l.quantidade == 1) "1 animal" else "${l.quantidade} animais",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (ultimo) AccentText else TextSecondary
+                                    "Já está na lista: o novo peso troca o anterior.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary
                                 )
                             }
-                        }
-                        if (lotes.size > LOTES_NA_TELA) {
-                            TextButton(onClick = { escolhendoLote = true }) {
-                                Text("Ver todos os ${lotes.size} estágios", color = AccentText)
+                            if (animal != null && !ocupado) {
+                                TextButton(
+                                    onClick = { animalId = null; aviso = null },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) { Text("Outro animal", color = AccentText) }
                             }
-                        }
-                        TextButton(onClick = { pesagemAvulsa = true }) {
-                            Text("Pesar sem estágio", color = TextSecondary)
                         }
                     }
                 }
+                if (animal != null) MiniaturasFotos(fotos, animal.id, habilitado = !ocupado)
+                if (animalForaDoLote && animal != null) {
+                    AvisoNaPagina(
+                        TipoAviso.Confira,
+                        (if (animal.lote.isBlank()) "Este animal está sem estágio cadastrado. "
+                        else "Este animal é do estágio ${animal.lote.trim()}. ") +
+                                "Você está pesando o estágio $lote."
+                    )
+                }
+                HorizontalDivider(color = Border, modifier = Modifier.padding(top = 12.dp))
             }
 
-            // ------------------------------------------------ 2. balança
+            // ------------------------------------------------ 3. o peso
             item {
-                CartaoPesagem(
-                    numero = 2,
-                    titulo = "Balança",
-                    subtitulo = "Peso ao vivo · trava quando o animal para",
-                    modifier = Modifier.alvoTour("pesagem.balanca"),
-                    acao = { BotaoBalanca(balanca, compacto = true) }
+                val peso = if (animal == null && anotado != null && kgVisor == null) anotado.peso else kgVisor
+                val firme = situacao == SituacaoVisor.ESTAVEL || (animal == null && anotado != null && kgVisor == null)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp, bottom = 12.dp)
+                        .alvoTour("pesagem.balanca"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    VisorBalanca(kg = kgVisor, situacao = situacao)
-
+                    NumeroGrande(
+                        valor = peso?.let { textoKg(it) } ?: "—",
+                        unidade = "kg",
+                        tamanho = 96f,
+                        firme = firme
+                    )
+                    val variacao = if (animal != null) pesoParaSalvar?.let { textoVariacao(animal.pesoAtual, it) } else null
+                    val (texto, tipo) = when (situacao) {
+                        SituacaoVisor.ESTAVEL -> "Firmou: peso pego" to TipoAviso.Salvo
+                        SituacaoVisor.PESANDO -> "Mexendo · espere firmar" to null
+                        SituacaoVisor.VAZIA -> "Balança vazia" to null
+                        SituacaoVisor.AGUARDANDO -> "Balança ligada, esperando o primeiro peso" to null
+                        SituacaoVisor.ACIMA_DO_LIMITE -> "Acima de $LIMITE_TEXTO kg: confira a balança" to TipoAviso.Erro
+                        SituacaoVisor.SEM_SINAL -> "Sem sinal da balança: veja se está ligada" to TipoAviso.Confira
+                        SituacaoVisor.DESCONECTADA -> "Balança desligada: ligue ou digite o peso" to TipoAviso.Confira
+                        SituacaoVisor.SEM_BLUETOOTH -> "Sem Bluetooth neste celular: digite o peso" to TipoAviso.Informacao
+                    }
+                    if (tipo == null || tipo == TipoAviso.Salvo) {
+                        Text(
+                            text = if (variacao != null && tipo == TipoAviso.Salvo) "$texto · $variacao" else texto,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (tipo == TipoAviso.Salvo) SuccessText else TextPrimary
+                        )
+                    } else {
+                        AvisoNaPagina(tipo, texto)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BotaoBalanca(balanca, compacto = false)
+                        if (pesoCapturado != null) {
+                            TextButton(
+                                onClick = { pesoCapturado = null },
+                                enabled = !ocupado,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text("Descartar este peso", color = DangerText) }
+                        }
+                    }
                     if (modoDesenvolvedor) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Modo teste", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                                Text(
-                                    text = "Pega o último peso ao vivo quando você ler o brinco, mesmo sem a balança estabilizar.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
+                            Text(
+                                "Modo teste (dev): pega o peso ao vivo ao ler o brinco",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
                             Switch(
                                 checked = modoTeste,
                                 onCheckedChange = { modoTeste = it },
                                 enabled = !ocupado,
-                                colors = SwitchDefaults.colors(
-                                    checkedTrackColor = PrimaryGreen,
-                                    checkedThumbColor = OnBrand
-                                )
+                                colors = SwitchDefaults.colors(checkedTrackColor = PrimaryGreen, checkedThumbColor = OnBrand)
                             )
                         }
-                    }
-
-                    if (pesoCapturado != null) {
-                        TextButton(
-                            onClick = { pesoCapturado = null },
-                            enabled = !ocupado
-                        ) { Text("Descartar este peso", color = MaterialTheme.colorScheme.error) }
-                    } else {
-                        // Sem balança (ou balança fora do ar): digita o peso
-                        OutlinedTextField(
-                            value = pesoManual,
-                            onValueChange = { novo ->
-                                pesoManual = novo.filter { it.isDigit() || it == ',' || it == '.' }
-                            },
-                            modifier = Modifier.visivelComTeclado()
-                                .fillMaxWidth()
-                                .heightIn(min = 68.dp),
-                            textStyle = MaterialTheme.typography.campo,
-                            placeholder = {
-                                Text("Ou digite o peso (kg)", style = MaterialTheme.typography.bodyLarge)
-                            },
-                            singleLine = true,
-                            enabled = !ocupado,
-                            isError = pesoManual.isNotBlank() && pesoManual.toPesoOrNull() == null,
-                            supportingText = {
-                                if (pesoManual.isNotBlank() && pesoManual.toPesoOrNull() == null) {
-                                    Text("Informe um peso entre 0 e $LIMITE_TEXTO kg.")
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                                imeAction = ImeAction.Done
-                            ),
-                            colors = gestbovFieldColors()
-                        )
                     }
                 }
             }
 
-            // ------------------------------------------------ 3. animal
+            // ------------------------------------------------ 4. plano B: digitar
             item {
-                CartaoPesagem(
-                    numero = 3,
-                    titulo = "Animal",
-                    subtitulo = "Passe o bastão ou digite o brinco",
-                    modifier = Modifier.alvoTour("pesagem.animal"),
-                    acao = { BotaoBastao(bastao, compacto = true) }
-                ) {
-                    if (animal != null) {
-                        AnimalSelecionado(
-                            animal = animal,
-                            jaPesado = jaPesado,
-                            variacao = pesoParaSalvar?.let { textoVariacao(animal.pesoAtual, it) },
-                            onLimpar = if (ocupado) null else ({ animalId = null; aviso = null })
-                        )
-                        MiniaturasFotos(fotos, animal.id, habilitado = !ocupado)
-                        if (animalForaDoLote) {
-                            val textoLote = if (animal.lote.isBlank()) {
-                                "Este animal está sem estágio cadastrado."
-                            } else {
-                                "Este animal pertence ao estágio ${animal.lote.trim()}."
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(WarningBg, RoundedCornerShape(12.dp))
-                                    .border(1.dp, WarningText.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    "ATENÇÃO — ANIMAL DE OUTRO ESTÁGIO",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = WarningText
-                                )
-                                Text(
-                                    "$textoLote Estágio selecionado: $lote. Confira antes de continuar.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = WarningText
-                                )
-                            }
-                        }
-                    } else {
-                        Text(
-                            text = "Nenhum animal lido ainda.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = brincoManual,
-                            onValueChange = { brincoManual = it.filterNot { c -> c.isWhitespace() } },
-                            modifier = Modifier.visivelComTeclado()
-                                .weight(1f)
-                                .heightIn(min = 68.dp),
-                            textStyle = MaterialTheme.typography.campo,
-                            placeholder = { Text("Digitar brinco", style = MaterialTheme.typography.bodyLarge) },
-                            singleLine = true,
-                            enabled = !ocupado,
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Characters,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    selecionar(brincoManual)
-                                    brincoManual = ""
-                                }
-                            ),
-                            colors = gestbovFieldColors()
-                        )
-                        Button(
-                            onClick = {
-                                selecionar(brincoManual)
-                                brincoManual = ""
-                            },
-                            enabled = brincoManual.isNotBlank() && !ocupado && sessaoRestaurada,
-                            modifier = Modifier.heightIn(min = 68.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryGreen,
-                                contentColor = OnBrand,
-                                disabledContainerColor = PrimaryGreen.copy(alpha = 0.4f),
-                                disabledContentColor = OnBrand
-                            )
-                        ) { Text("Buscar") }
-                    }
-                    Text(
-                        "Modo contínuo: ao ler o próximo brinco, a pesagem anterior com peso preenchido entra automaticamente na lista.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BotaoSecundario(
+                        "Digitar brinco",
+                        onClick = { digitandoBrinco = !digitandoBrinco },
+                        modifier = Modifier.weight(1f),
+                        icone = Icons.Outlined.Keyboard,
+                        habilitado = !ocupado
                     )
+                    if (pesoCapturado == null) {
+                        BotaoSecundario(
+                            "Digitar peso",
+                            onClick = { digitandoPeso = !digitandoPeso },
+                            modifier = Modifier.weight(1f),
+                            icone = Icons.Outlined.Keyboard,
+                            habilitado = !ocupado
+                        )
+                    }
                 }
+            }
+            if (digitandoBrinco) item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = brincoManual,
+                        onValueChange = { brincoManual = it.filterNot { c -> c.isWhitespace() } },
+                        modifier = Modifier.visivelComTeclado().weight(1f).heightIn(min = 64.dp),
+                        textStyle = MaterialTheme.typography.campo,
+                        placeholder = { Text("Brinco", style = MaterialTheme.typography.bodyLarge) },
+                        singleLine = true,
+                        enabled = !ocupado,
+                        shape = RoundedCornerShape(8.dp),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { selecionar(brincoManual); brincoManual = "" }),
+                        colors = gestbovFieldColors()
+                    )
+                    Button(
+                        onClick = { selecionar(brincoManual); brincoManual = "" },
+                        enabled = brincoManual.isNotBlank() && !ocupado && sessaoRestaurada,
+                        modifier = Modifier.heightIn(min = 64.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CorAcao, contentColor = CorSobreAcao)
+                    ) { Text("Buscar") }
+                }
+            }
+            if (digitandoPeso && pesoCapturado == null) item {
+                OutlinedTextField(
+                    value = pesoManual,
+                    onValueChange = { novo -> pesoManual = novo.filter { it.isDigit() || it == ',' || it == '.' } },
+                    modifier = Modifier.visivelComTeclado().fillMaxWidth().padding(top = 12.dp).heightIn(min = 64.dp),
+                    textStyle = MaterialTheme.typography.campo,
+                    placeholder = { Text("Peso em kg", style = MaterialTheme.typography.bodyLarge) },
+                    singleLine = true,
+                    enabled = !ocupado,
+                    isError = pesoManual.isNotBlank() && pesoManual.toPesoOrNull() == null,
+                    supportingText = {
+                        if (pesoManual.isNotBlank() && pesoManual.toPesoOrNull() == null) {
+                            Text("Informe um peso entre 0 e $LIMITE_TEXTO kg.")
+                        } else {
+                            Text("Entra na lista quando o bastão ler o próximo brinco.")
+                        }
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    colors = gestbovFieldColors()
+                )
             }
 
             if (fotos != null && fotos.recusadas.isNotEmpty()) {
-                item { FotosRecusadas(fotos) }
+                item { Box(Modifier.padding(top = 12.dp)) { FotosRecusadas(fotos) } }
             }
 
-            // ------------------------------------------------ 3. pesados
+            // ------------------------------------------------ 5. o que já foi anotado (segundo nível)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Pesados nesta sessão (${pesagens.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    if (pesagens.isNotEmpty()) {
-                        Text(
-                            text = "Ainda não salvos. Toque em Finalizar e salvar quando terminar.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = WarningText
+                Column(Modifier.padding(top = 20.dp)) {
+                    if (!online) {
+                        AvisoNaPagina(
+                            TipoAviso.Informacao,
+                            "Sem internet: pode continuar. As pesagens ficam no celular e sobem quando a rede voltar."
                         )
+                        Spacer(Modifier.height(12.dp))
                     }
-                }
-            }
-            if (pesagens.isNotEmpty()) {
-                item {
-                    val mediaPeso = pesagens.map { it.peso }.average()
-                    val variacoes = pesagens.mapNotNull { p -> p.anterior?.let { p.peso - it } }
-                    val ganhoMedio = variacoes.takeIf { it.isNotEmpty() }?.average()
-                    CartaoPesagem(numero = 4, titulo = "Resumo da sessão", subtitulo = "Resultado das pesagens realizadas") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ResumoMetricaPesagem("Pesados", pesagens.size.toString(), Modifier.weight(1f))
-                            ResumoMetricaPesagem("Peso médio", "${textoKg(mediaPeso)} kg", Modifier.weight(1f))
+                    if (conferencia != null) UltimaPesagemDoLote(ultima)
+                    LinhaCaderneta(
+                        titulo = if (pesagens.isEmpty()) "Nenhum animal na lista" else "Ver os ${pesagens.size} da lista",
+                        apoio = when {
+                            pesagens.isEmpty() -> "Os pesados aparecem aqui até você finalizar"
+                            conferencia != null && conferencia.faltam.isNotEmpty() ->
+                                "faltam ${conferencia.faltam.size}: ${conferencia.listaDeFaltantes(5)}"
+                            else -> "peso médio ${textoKg(pesagens.map { it.peso }.average())} kg"
+                        },
+                        linhaEmCima = true,
+                        onClick = if (pesagens.isEmpty()) null else ({ vendoLista = true }),
+                        fim = {
+                            if (pesagens.isNotEmpty()) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AccentIcon)
+                            }
                         }
-                        ResumoMetricaPesagem(
-                            "Variação média (${variacoes.size} com pesagem anterior)",
-                            ganhoMedio?.let { "${if (it > 0) "+" else ""}${textoKg(it)} kg" } ?: "Sem pesagem anterior",
-                            Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            if (pesagens.isEmpty()) {
-                item {
-                    Text(
-                        text = "Nenhum animal pesado ainda.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
                     )
-                }
-            }
-
-            items(pesagens, key = { it.animalId }) { p ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinhaPesagem(
-                        p = p,
-                        onRemover = if (ocupado) null else ({ pesagens.remove(p); aviso = null })
+                    LinhaCaderneta(
+                        titulo = if (lote == null) "Escolher estágio" else "Trocar de estágio",
+                        alturaMinima = 56.dp,
+                        tituloForte = false,
+                        onClick = { escolhendoLote = true }
                     )
-                    MiniaturasFotos(fotos, p.animalId, habilitado = !ocupado)
                 }
             }
         }
     }
+
+    if (vendoLista) {
+        ListaDaSessao(
+            pesagens = pesagens,
+            fotos = fotos,
+            ocupado = ocupado,
+            onRemover = { p -> pesagens.remove(p); aviso = null },
+            onFechar = { vendoLista = false }
+        )
+    }
+
 
     if (escolhendoLote) {
         EscolherLoteDialog(
@@ -1201,6 +1259,52 @@ fun PesagemScreen(
                 }) { Text("Corrigir") }
             }
         )
+    }
+}
+
+/** Segundo nível da pesagem: a lista do que já foi anotado nesta sessão (tirar um animal errado). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ListaDaSessao(
+    pesagens: List<PesagemFeita>,
+    fotos: FotosDaPesagem?,
+    ocupado: Boolean,
+    onRemover: (PesagemFeita) -> Unit,
+    onFechar: () -> Unit
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onFechar, containerColor = Background) {
+        br.com.alura.gestbov.ui.theme.LetraDoAppEmJanela {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Grade.margem)) {
+                Text(
+                    if (pesagens.size == 1) "1 animal na lista" else "${pesagens.size} animais na lista",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = TextPrimary
+                )
+                if (pesagens.isNotEmpty()) {
+                    val variacoes = pesagens.mapNotNull { p -> p.anterior?.let { p.peso - it } }
+                    Text(
+                        "peso médio ${textoKg(pesagens.map { it.peso }.average())} kg" +
+                                (variacoes.takeIf { it.isNotEmpty() }?.average()?.let { " · ganho médio ${if (it > 0) "+" else ""}${textoKg(it)} kg" } ?: ""),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSecondary
+                    )
+                }
+                Regua()
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(pesagens, key = { it.animalId }) { p ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LinhaPesagem(p = p, onRemover = if (ocupado) null else ({ onRemover(p) }))
+                            MiniaturasFotos(fotos, p.animalId, habilitado = !ocupado)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

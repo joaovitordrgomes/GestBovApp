@@ -373,7 +373,7 @@ fun AnimaisScreen(
 
 
             if (animais.isNotEmpty()) {
-                ResumoRebanho(animais)
+                ResumoCaderneta(animais)
 
                 // ------------------------------------------------------- filtros
                 Card(
@@ -713,6 +713,33 @@ fun List<Animal>.porCodigo(codigo: String): Animal? =
 // ------------------------------------------------------------------ resumo
 
 /** Card verde compacto com o resumo do rebanho (uma linha, estilo app). */
+/** Resumo do rebanho como uma linha de razão da caderneta (sem cartão verde nem círculo). */
+@Composable
+private fun ResumoCaderneta(animais: List<Animal>) {
+    val pesos = animais.mapNotNull { it.pesoAtual }
+    val machos = animais.count { it.sexo == Sexo.MACHO }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(animais.size.toString(), style = MaterialTheme.typography.displaySmall, color = TextPrimary)
+            Text("animais · $machos machos · ${animais.size - machos} fêmeas", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                if (pesos.isEmpty()) "—" else String.format(Locale.forLanguageTag("pt-BR"), "%.0f kg", pesos.average()),
+                style = MaterialTheme.typography.displaySmall,
+                color = TextPrimary
+            )
+            Text("peso médio", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+    }
+}
+
 @Composable
 private fun ResumoRebanho(animais: List<Animal>) {
     val total = animais.size
@@ -1039,11 +1066,13 @@ private fun LinhaTabela(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = numero.toString(),
-            modifier = Modifier.width(24.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
+        // o brinco na forma da orelha abre cada linha (assinatura da caderneta)
+        br.com.alura.gestbov.ui.caderneta.Brinco(
+            animal.brinco.takeLast(4),
+            largura = 52.dp,
+            estado = if (naoEnviado && erroEnvio != null) br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Confira
+            else br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Lido,
+            descricao = "Brinco ${animal.brinco}, número $numero da lista"
         )
 
         Column(

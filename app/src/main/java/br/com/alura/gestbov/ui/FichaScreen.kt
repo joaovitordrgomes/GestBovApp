@@ -472,11 +472,7 @@ private fun TopoFicha(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                "Brinco ${animal.brinco}",
-                style = MaterialTheme.typography.headlineMedium,
-                color = AccentText
-            )
+            br.com.alura.gestbov.ui.caderneta.Brinco(animal.brinco, largura = 88.dp)
             if (animal.nome.isNotBlank()) {
                 Text(
                     animal.nome,

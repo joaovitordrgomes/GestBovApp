@@ -311,6 +311,12 @@ fun CadastroAnimaisScreen(
 
     // Individuais (limpam a cada animal)
     var peso by rememberSaveable { mutableStateOf("") }
+    // true = o peão digitou o peso: a balança não sobrescreve
+    var pesoDigitado by rememberSaveable { mutableStateOf(false) }
+    // a última leitura que entrou no campo já estava estável?
+    var pesoDaBalancaEstavel by remember { mutableStateOf(false) }
+    // peso do animal recém-salvo: a balança só volta a preencher quando ele sair dela
+    var pesoDoAnimalAnterior by rememberSaveable { mutableStateOf<Double?>(null) }
     var modoTesteBalanca by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(modoDesenvolvedor) {
         if (!modoDesenvolvedor) modoTesteBalanca = false
@@ -441,15 +447,24 @@ fun CadastroAnimaisScreen(
     val protocoloInvalido = protocolo.isNotBlank() && protocoloSelecionado == null
     val pesoInvalido = peso.isNotBlank() && peso.toPesoOrNull() == null
 
-    // Balança (opcional): quando o peso assenta e o campo está vazio, ele já é preenchido.
-    // Nunca sobrescreve o que foi digitado.
-    val pesoDoCampo by androidx.compose.runtime.rememberUpdatedState(peso)
+    // Balança (opcional): o peso de entrada já vem dela e acompanha o visor enquanto o peão não
+    // digitar nada (menos toques). Digitou = o campo é dele e a balança não mexe mais.
+    // Depois de salvar, só volta a seguir quando o animal sai da balança (ou entra outro, peso
+    // bem diferente): assim o próximo cadastro não herda o peso do anterior.
     val telaAtivaCadastro by androidx.compose.runtime.rememberUpdatedState(LocalTelaAtiva.current)
-    LaunchedEffect(balanca) {
-        balanca?.pesosEstaveis?.collect { kg ->
-            if (telaAtivaCadastro && pesoDoCampo.isBlank() && kg in PESO_MINIMO_ANIMAL_KG..PESO_MAXIMO_KG) {
-                peso = textoKg(kg)
-            }
+    val vivoBalanca = balanca?.aoVivo?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(vivoBalanca) {
+        val v = vivoBalanca ?: return@LaunchedEffect
+        if (!telaAtivaCadastro || pesoDigitado) return@LaunchedEffect
+        val salvo = pesoDoAnimalAnterior
+        if (salvo != null) {
+            if (v.kg < PESO_MINIMO_ANIMAL_KG || kotlin.math.abs(v.kg - salvo) > br.com.alura.gestbov.balanca.VARIACAO_OUTRO_ANIMAL_KG) {
+                pesoDoAnimalAnterior = null
+            } else return@LaunchedEffect
+        }
+        if (v.kg in PESO_MINIMO_ANIMAL_KG..PESO_MAXIMO_KG) {
+            peso = textoKg(v.kg)
+            pesoDaBalancaEstavel = v.estavel
         }
     }
     val matrizInvalida = matriz.isNotBlank() &&
@@ -687,7 +702,10 @@ fun CadastroAnimaisScreen(
                     rfidNaFila = null
                     sisbov = ""
                     nome = ""
+                    pesoDoAnimalAnterior = if (pesoDigitado) null else peso.toPesoOrNull()
                     peso = ""
+                    pesoDigitado = false
+                    pesoDaBalancaEstavel = false
                     loteNaMao = false // o próximo animal volta a seguir o peso
                     matriz = ""
                     pai = ""
@@ -1478,7 +1496,7 @@ fun CadastroAnimaisScreen(
 
                             CampoRotulado(
                                 valor = peso,
-                                onChange = { peso = it },
+                                onChange = { peso = it; pesoDigitado = it.isNotBlank() },
                                 rotulo = "Peso de entrada (kg)",
                                 placeholder = "Ex.: 250",
                                 teclado = KeyboardType.Decimal,
@@ -1486,6 +1504,9 @@ fun CadastroAnimaisScreen(
                                 ajuda = when {
                                     pesoInvalido -> "Peso inválido: use só números (ex.: 250 ou 250,5), até 2.000 kg."
                                     faltaPesoDaCompra -> "Obrigatório: a compra é por kg/@ e o preço do animal sai deste peso."
+                                    !pesoDigitado && peso.isNotBlank() && pesoDaBalancaEstavel -> "Da balança: firmou. Digite para trocar."
+                                    !pesoDigitado && peso.isNotBlank() -> "Da balança, ao vivo: acompanha o visor. Digite para trocar."
+                                    !pesoDigitado && pesoDoAnimalAnterior != null -> "Tire o animal da balança: o peso do próximo vem sozinho."
                                     else -> "Vira o peso atual até a 1ª pesagem."
                                 },
                                 imeAction = ImeAction.Next
@@ -1513,7 +1534,7 @@ fun CadastroAnimaisScreen(
                             }
                             PesoDaBalancaCampo(
                                 balanca = balanca,
-                                onUsar = { peso = textoKg(it) },
+                                onUsar = { peso = textoKg(it); pesoDigitado = true },
                                 modoTeste = modoDesenvolvedor && modoTesteBalanca
                             )
                         }

@@ -217,7 +217,10 @@ fun CadastroAnimaisScreen(
         .getSharedPreferences("gestbov_cadastro", Context.MODE_PRIVATE)
 
     // Identificação (muda a cada animal)
-    var brinco by rememberSaveable { mutableStateOf("") }
+    // Brinco sugerido: o maior brinco (só números) da base + 1. O peão pode trocar.
+    var brinco by rememberSaveable { mutableStateOf(br.com.alura.gestbov.data.proximoBrinco(brincosExistentes)) }
+    // o que foi sugerido por último: enquanto o campo mostra a sugestão, ela acompanha a base
+    var brincoSugerido by rememberSaveable { mutableStateOf(brinco) }
     // data de entrada: começa em hoje e o usuário pode trocar (ex.: animal comprado há dias)
     val hojeTexto = remember {
         SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("pt-BR")).format(Date())
@@ -318,7 +321,7 @@ fun CadastroAnimaisScreen(
 
     // Data de nascimento: entra como data ou como idade (meses), como no site
     var dataNascimentoTexto by rememberSaveable { mutableStateOf("") }
-    var idadeMesesTexto by rememberSaveable { mutableStateOf("") }
+    var idadeMesesTexto by rememberSaveable { mutableStateOf(br.com.alura.gestbov.data.IDADE_PADRAO_MESES.toString()) }
     // padrão: idade em meses (o jeito mais comum no curral); a data exata é a outra opção
     var modoIdade by rememberSaveable { mutableStateOf(true) }
 
@@ -361,6 +364,20 @@ fun CadastroAnimaisScreen(
             val ultimo = prefsCadastro.getString("ultimo_fornecedor", null)
             fornecedorNome = fornecedores.firstOrNull { it.nome.equals(ultimo, ignoreCase = true) }?.nome
                 ?: fornecedores.first().nome
+        }
+    }
+
+    // A base pode chegar depois de abrir a tela: a sugestão acompanha enquanto o peão não mexeu.
+    LaunchedEffect(brincosExistentes, brincosCadastradosSessao) {
+        val novo = br.com.alura.gestbov.data.proximoBrinco(brincosExistentes + brincosCadastradosSessao)
+        if (brinco == brincoSugerido && novo != brinco) {
+            brinco = novo
+            brincoSugerido = novo
+        }
+    }
+    val ultimoDaBase = remember(brincosExistentes) {
+        br.com.alura.gestbov.data.proximoBrinco(brincosExistentes).let { p ->
+            p.toLongOrNull()?.takeIf { it > 1 }?.let { (it - 1).toString().padStart(p.length, '0') }
         }
     }
 
@@ -661,8 +678,10 @@ fun CadastroAnimaisScreen(
                             erro = false
                         )
                     }
-                    // Limpa o que é individual; o que é comum entre animais fica mantido
-                    brinco = ""
+                    // Limpa o que é individual; o que é comum entre animais fica mantido.
+                    // O brinco já vem com o próximo número (maior da base + 1).
+                    brinco = br.com.alura.gestbov.data.proximoBrinco(brincosExistentes + brincosCadastradosSessao)
+                    brincoSugerido = brinco
                     // chip do próximo animal (lido enquanto este era salvo) já entra no formulário novo
                     rfid = (proximoRfid ?: rfidNaFila).orEmpty()
                     rfidNaFila = null
@@ -674,7 +693,7 @@ fun CadastroAnimaisScreen(
                     pai = ""
                     observacoes = ""
                     dataNascimentoTexto = ""
-                    idadeMesesTexto = ""
+                    idadeMesesTexto = br.com.alura.gestbov.data.IDADE_PADRAO_MESES.toString()
                     modoIdade = true
                     categoriaManual = false // o próximo animal volta a seguir a idade
                     escopo.launch {
@@ -1129,6 +1148,38 @@ fun CadastroAnimaisScreen(
                     // IDENTIFICAÇÃO
                     item(key = "identificacao") {
                         SecaoFormulario("Identificação", comDivisor = false, modifier = Modifier.alvoTour("cadastro.identificacao")) {
+                            // o brinco na forma da orelha (assinatura da caderneta) + de onde veio a sugestão
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                br.com.alura.gestbov.ui.caderneta.Brinco(
+                                    numero = brinco.ifBlank { "?" },
+                                    largura = 88.dp,
+                                    estado = when {
+                                        brinco.isBlank() -> br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Esperando
+                                        brincoDuplicado -> br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Confira
+                                        else -> br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Lido
+                                    }
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = when {
+                                            brinco.isNotBlank() && brinco == brincoSugerido && ultimoDaBase != null ->
+                                                "Sugerido: o último da base é $ultimoDaBase"
+                                            brinco.isNotBlank() && brinco == brincoSugerido -> "Sugerido pelo app"
+                                            else -> "Digitado por você"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        "Para trocar, digite outro número abaixo.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
                             Box {
                                 CampoRotulado(
                                     valor = brinco,

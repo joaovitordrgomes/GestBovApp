@@ -6,7 +6,13 @@ import kotlin.math.round
 /**
  * Camada 3 da balança — estabilidade. O KM-3 manda o peso o tempo todo, e com o
  * animal se mexendo ele oscila. Só vale a leitura que ASSENTOU: todas as amostras
- * dentro de [toleranciaKg] (máx − mín) durante [duracaoMs].
+ * dentro da tolerância (máx − mín) durante [duracaoMs].
+ *
+ * Tolerância (dez/2026, campo): era 0,5 kg fixo. Com as células de carga o KM-3 anda de
+ * 0,5 em 0,5 kg (ou de 1 em 1) e um boi vivo nunca fica parado num número só: 348/349/348
+ * já passava de 0,5 kg e o peso não travava ("às vezes o app não pega o peso"). Agora é
+ * [toleranciaRelativa] do peso, entre [toleranciaMinimaKg] e [toleranciaMaximaKg]
+ * (≈ 3,5 kg num animal de 350 kg). O teto segura o equipamento sem célula (6410/6420).
  *
  * Quando assenta, devolve o peso UMA vez (média da janela, 1 casa) e fica "travado".
  * Destrava quando o animal sai (peso < [pesoMinimoKg]) ou o peso muda mais que
@@ -16,13 +22,19 @@ import kotlin.math.round
  */
 class FiltroEstabilidade(
     private val duracaoMs: Long = 1_000,
-    private val toleranciaKg: Double = 0.5,
+    private val toleranciaMinimaKg: Double = 1.0,
+    private val toleranciaMaximaKg: Double = 4.0,
+    private val toleranciaRelativa: Double = 0.01,
     private val minimoAmostras: Int = 3,
     private val pesoMinimoKg: Double = 20.0,
     private val rearmeKg: Double = 15.0,
     private val agora: () -> Long = System::currentTimeMillis
 ) {
     private class Amostra(val kg: Double, val t: Long)
+
+    /** Quanto o peso pode variar (máx − mín) e ainda contar como parado. */
+    fun toleranciaPara(kg: Double): Double =
+        (kg * toleranciaRelativa).coerceIn(toleranciaMinimaKg, toleranciaMaximaKg)
 
     private val janela = ArrayDeque<Amostra>()
 
@@ -66,7 +78,7 @@ class FiltroEstabilidade(
      * mostrando "estável" enquanto o peso ainda subia alguns kg.)
      */
     fun estavelPara(kg: Double): Boolean =
-        pesoTravado?.let { abs(kg - it) <= toleranciaKg } == true
+        pesoTravado?.let { abs(kg - it) <= toleranciaPara(it) } == true
 
     /** Devolve o peso estável uma vez por pesagem; null no resto do tempo. */
     fun alimentar(kg: Double): Double? {
@@ -88,7 +100,8 @@ class FiltroEstabilidade(
 
         adicionar(Amostra(kg, t))
         // tira as amostras mais antigas até o que sobrou caber na tolerância
-        while (janela.size > 1 && faixaKg() > toleranciaKg) {
+        val tolerancia = toleranciaPara(kg)
+        while (janela.size > 1 && faixaKg() > tolerancia) {
             removerMaisAntiga()
         }
 

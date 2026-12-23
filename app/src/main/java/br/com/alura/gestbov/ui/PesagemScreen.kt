@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material3.HorizontalDivider
 import br.com.alura.gestbov.ui.caderneta.AvisoNaPagina
 import br.com.alura.gestbov.ui.caderneta.BotaoPrincipal
@@ -970,6 +971,21 @@ fun PesagemScreen(
                         )
                     } else {
                         AvisoNaPagina(tipo, texto)
+                    }
+                    // plano B quando o boi não para: pega o número que está no visor agora
+                    // (passa pela mesma conferência de peso fora do padrão)
+                    val vivoAgora = vivo
+                    if (situacao == SituacaoVisor.PESANDO && vivoAgora != null && !ocupado) {
+                        BotaoSecundario(
+                            "Pegar este peso · ${textoKg(vivoAgora.kg)} kg",
+                            onClick = {
+                                pesoCapturado = vivoAgora.kg
+                                pesoManual = ""
+                                aviso = null
+                                feedback.cadastrado()
+                            },
+                            icone = Icons.Outlined.Scale
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BotaoBalanca(balanca, compacto = false)

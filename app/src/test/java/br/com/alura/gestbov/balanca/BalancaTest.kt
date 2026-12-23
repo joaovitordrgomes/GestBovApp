@@ -108,4 +108,28 @@ class FiltroEstabilidadeTest {
         assertFalse(f.estavelPara(737.0))        // ainda subindo: não é estável
         assertFalse(f.estavelPara(744.0))
     }
+
+    @Test
+    fun boiVivoOscilandoDeUmEmUmKg_travaMesmoAssim() {
+        // KM-3 com células: 348/349/348/350 com o animal parado "mais ou menos" (o caso do campo)
+        val f = filtro()
+        val r = f.alimentarAte(3_000) { listOf(348.0, 349.0, 348.0, 350.0)[((it / 100) % 4).toInt()] }
+        assertNotNull(r)
+        assertEquals(348.8, r!!, 0.6)
+    }
+
+    @Test
+    fun animalAindaSeMexendoMuito_naoTrava() {
+        // ±6 kg (12 kg de faixa) num animal de 350 kg: ainda está andando na balança
+        val f = filtro()
+        assertNull(f.alimentarAte(5_000) { if ((it / 100) % 2 == 0L) 344.0 else 356.0 })
+    }
+
+    @Test
+    fun toleranciaAcompanhaOPeso() {
+        val f = filtro()
+        assertEquals(1.0, f.toleranciaPara(40.0), 0.0)    // bezerro: o mínimo
+        assertEquals(3.5, f.toleranciaPara(350.0), 1e-9)  // 1%
+        assertEquals(4.0, f.toleranciaPara(900.0), 0.0)   // touro: o teto
+    }
 }

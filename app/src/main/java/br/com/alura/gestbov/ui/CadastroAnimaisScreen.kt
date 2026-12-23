@@ -1001,11 +1001,39 @@ fun CadastroAnimaisScreen(
         )
     }
 
+    // Comando por voz: toca no microfone e fala ("brinco 422 peso 350 macho"). O app preenche,
+    // mostra e repete o que entendeu. "Salvar" abre a revisão (não grava sem conferir).
+    val falaVoz = rememberFalaPesagem()
+    val voz = rememberReconhecedorVoz { hipoteses ->
+        val comandos = hipoteses.asSequence().map { interpretarComandoVoz(it) }.firstOrNull { it.isNotEmpty() }
+        if (comandos == null) {
+            aviso = Aviso("Não entendi \"${hipoteses.first()}\". Diga, por exemplo: brinco 422, peso 350.", erro = true)
+            return@rememberReconhecedorVoz
+        }
+        for (c in comandos) when (c) {
+            is ComandoVoz.Brinco -> brinco = c.numero.take(BRINCO_MAX_DIGITOS)
+            is ComandoVoz.Peso -> { peso = textoKg(c.kg); pesoDigitado = true }
+            is ComandoVoz.Idade -> { modoIdade = true; idadeMesesTexto = c.meses.toString() }
+            is ComandoVoz.Sexo -> sexo = if (c.macho) Sexo.MACHO else Sexo.FEMEA
+            is ComandoVoz.Raca -> raca = c.nome
+            ComandoVoz.Salvar -> if (podeSalvar) { acaoAposRevisao = true; confirmarRevisao = true }
+        }
+        val frase = fraseDoComando(comandos)
+        val faltouSalvar = comandos.any { it == ComandoVoz.Salvar } && !podeSalvar
+        aviso = Aviso(
+            "Entendi: $frase" + if (faltouSalvar) ". Para salvar ainda falta: ${faltando.joinToString(", ")}." else ".",
+            erro = faltouSalvar
+        )
+        falaVoz.falar(frase)
+    }
+    LaunchedEffect(voz.erro) { voz.erro?.let { aviso = Aviso(it, erro = true) } }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
         containerColor = Surface,
+        floatingActionButton = { if (!tecladoVisivel) BotaoVoz(voz) },
         topBar = {
             CabecalhoTela(
                 titulo = "Cadastrar animal",

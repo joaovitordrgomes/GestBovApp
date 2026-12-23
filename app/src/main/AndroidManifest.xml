@@ -15,6 +15,8 @@
 
     <!-- foto opcional na pesagem: o app funciona em celular sem câmera -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- comando por voz no cadastro: só quando o peão toca no microfone -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -23,6 +25,9 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 

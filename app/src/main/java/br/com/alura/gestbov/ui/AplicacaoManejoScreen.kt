@@ -1084,105 +1084,79 @@ fun CabecalhoManejo(
     subtitulo: String,
     aplicados: Int,
     onVoltar: () -> Unit,
-    rotuloContador: String = "lidos"
+    rotuloContador: String = "lidos",
+    /** Total esperado (estágio, lista): com ele o contador vira riscos de cinco. 0 = sem total. */
+    total: Int = 0
 ) {
-    // Fundo verde atrás da barra de status: ícones claros enquanto a tela estiver aberta
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        DisposableEffect(Unit) {
-            val janela = view.context.acharActivity()?.window
-            val controle = janela?.let { WindowCompat.getInsetsController(it, view) }
-            val anterior = controle?.isAppearanceLightStatusBars
-            controle?.isAppearanceLightStatusBars = false
-            onDispose {
-                if (anterior != null) controle.isAppearanceLightStatusBars = anterior
-            }
-        }
-    }
-
-    val forma = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
-
-    Box(
+    // Caderneta de curral: página clara, régua forte embaixo, sem faixa verde nem círculos.
+    val grande = letraGrande()
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 10.dp,
-                shape = forma,
-                ambientColor = PrimaryGreen.copy(alpha = 0.30f),
-                spotColor = PrimaryGreen.copy(alpha = 0.30f)
-            )
-            .background(PrimaryGreen, forma)
-            // círculos decorativos desenhados, e não Boxes de 210/110 dp: um filho de 210 dp
-            // deixava o cabeçalho com no mínimo 210 dp de altura (a faixa verde vazia embaixo
-            // do título, vista no Samsung)
-            .clip(forma)
-            .drawBehind {
-                val cor = Color.White.copy(alpha = 0.07f)
-                val r1 = 105.dp.toPx()
-                drawCircle(cor, r1, Offset(size.width - r1 + 70.dp.toPx(), r1 - 70.dp.toPx()))
-                val r2 = 55.dp.toPx()
-                drawCircle(cor, r2, Offset(size.width - r2 + 20.dp.toPx(), r2 - 20.dp.toPx()))
-            }
+            .background(Background)
+            .statusBarsPadding()
+            .padding(horizontal = br.com.alura.gestbov.ui.caderneta.Grade.margem)
     ) {
-
         Row(
-            modifier = Modifier
-                .statusBarsPadding()
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            TextButton(
                 onClick = onVoltar,
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(start = 0.dp, end = 12.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Voltar",
-                    tint = OnBrand,
+                    contentDescription = null,
+                    tint = TextPrimary,
                     modifier = Modifier.size(22.dp)
                 )
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // letra grande: título um degrau menor e em até 2 linhas (antes cortava em "Mover ani…")
-                val grande = letraGrande()
                 Text(
-                    text = titulo,
-                    style = if (grande) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
-                    lineHeight = if (grande) 28.sp else 32.sp,
-                    color = OnBrand,
-                    maxLines = if (grande) 2 else 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitulo,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SageGreen,
-                    maxLines = if (grande) 2 else 1,
-                    overflow = TextOverflow.Ellipsis
+                    "Voltar",
+                    modifier = Modifier.padding(start = 6.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary
                 )
             }
-
-            // Contador de animais já aplicados
-            Column(
-                modifier = Modifier
-                    .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = aplicados.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    lineHeight = 26.sp,
-                    color = OnBrand
-                )
-                Text(text = rotuloContador, style = MaterialTheme.typography.labelSmall, color = SageGreen)
-            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = aplicados.toString(),
+                style = MaterialTheme.typography.headlineMedium,
+                color = TextPrimary
+            )
+            Text(
+                text = if (total > 0) "/$total" else " $rotuloContador",
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextSecondary
+            )
         }
+        Text(
+            text = titulo,
+            style = if (grande) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+            color = TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (subtitulo.isNotBlank()) {
+            Text(
+                text = subtitulo,
+                modifier = Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (total > 0) {
+            br.com.alura.gestbov.ui.caderneta.Riscos(
+                feitos = aplicados.coerceAtMost(total),
+                total = total,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        br.com.alura.gestbov.ui.caderneta.Regua()
     }
 }
 
@@ -1203,48 +1177,7 @@ private fun CartaoManejo(
     modifier: Modifier = Modifier,
     acao: @Composable (() -> Unit)? = null,
     conteudo: @Composable () -> Unit
-) {
-    val forma = RoundedCornerShape(28.dp)
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 6.dp,
-                shape = forma,
-                ambientColor = PrimaryGreen.copy(alpha = 0.10f),
-                spotColor = PrimaryGreen.copy(alpha = 0.10f)
-            )
-            .background(Surface, forma)
-            .border(1.dp, Border, forma)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(PrimaryGreen, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = numero.toString(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = OnBrand
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = titulo, style = MaterialTheme.typography.titleMedium,color = TextPrimary)
-                Text(text = subtitulo, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            }
-            acao?.invoke()
-        }
-        conteudo()
-    }
-}
+) = br.com.alura.gestbov.ui.caderneta.SecaoCaderneta(numero, titulo, subtitulo, modifier, acao, conteudo)
 
 @Composable
 private fun Etiqueta(texto: String) {
@@ -1483,16 +1416,20 @@ private fun LinhaLeitura(leitura: LeituraManejo, animal: Animal?, onRemover: () 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
+        if (achou && animal != null) {
+            br.com.alura.gestbov.ui.caderneta.Brinco(
+                animal.brinco, largura = 44.dp, estado = br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Salvo
+            )
+        } else Box(
             modifier = Modifier
                 .size(40.dp)
-                .background(if (achou) SageSurface else erro.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+                .background(erro.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (achou) Icons.Outlined.Check else Icons.Outlined.Info,
+                imageVector = Icons.Outlined.Info,
                 contentDescription = null,
-                tint = if (achou) AccentText else erro,
+                tint = erro,
                 modifier = Modifier.size(22.dp)
             )
         }

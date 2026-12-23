@@ -429,7 +429,9 @@ private fun UltimaLeitura(c: ConferenciaCurral, movendo: Set<Long>, onMover: (Le
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = SuccessText, modifier = Modifier.size(36.dp))
+            br.com.alura.gestbov.ui.caderneta.Brinco(
+                ultima.rotulo, largura = 64.dp, estado = br.com.alura.gestbov.ui.caderneta.EstadoBrinco.Salvo
+            )
             Column {
                 Text("Brinco ${ultima.rotulo}", style = MaterialTheme.typography.titleMedium, color = SuccessText)
                 Text("É do estágio ${c.lote}.", style = MaterialTheme.typography.bodyMedium, color = SuccessText)

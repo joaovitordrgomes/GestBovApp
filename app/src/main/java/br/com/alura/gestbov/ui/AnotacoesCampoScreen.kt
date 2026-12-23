@@ -326,6 +326,8 @@ fun AnotacoesCampoScreen(
                                 .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            br.com.alura.gestbov.ui.caderneta.Brinco(animal.brinco, largura = 64.dp)
+                            androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     "Brinco ${animal.brinco}",
@@ -598,39 +600,4 @@ private fun CartaoAnotacao(
     titulo: String,
     subtitulo: String,
     conteudo: @Composable () -> Unit
-) {
-    val forma = RoundedCornerShape(28.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 6.dp,
-                shape = forma,
-                ambientColor = PrimaryGreen.copy(alpha = 0.10f),
-                spotColor = PrimaryGreen.copy(alpha = 0.10f)
-            )
-            .background(Surface, forma)
-            .border(1.dp, Border, forma)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(PrimaryGreen, androidx.compose.foundation.shape.CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(numero.toString(), style = MaterialTheme.typography.titleMedium, color = OnBrand)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(titulo, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                Text(subtitulo, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            }
-        }
-        conteudo()
-    }
-}
+) = br.com.alura.gestbov.ui.caderneta.SecaoCaderneta(numero, titulo, subtitulo, conteudo = conteudo)

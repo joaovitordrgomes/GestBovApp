@@ -530,3 +530,36 @@ fun Escolhas(
         }
     }
 }
+
+/**
+ * Seção numerada da caderneta (passo 1, 2, 3 de uma tela de campo): sem caixa nem sombra,
+ * só a linha em cima, o número e o título. Substitui os antigos cartões com sombra.
+ */
+@Composable
+fun SecaoCaderneta(
+    numero: Int,
+    titulo: String,
+    subtitulo: String,
+    modifier: Modifier = Modifier,
+    acao: (@Composable () -> Unit)? = null,
+    conteudo: @Composable () -> Unit
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HorizontalDivider(color = Border)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                numero.toString(),
+                style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.Bold, fontSize = 22.sp),
+                color = AccentText
+            )
+            Column(Modifier.weight(1f)) {
+                Text(titulo, style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
+                if (subtitulo.isNotBlank()) {
+                    Text(subtitulo, style = TextStyle(fontFamily = Inter, fontSize = 14.sp), color = TextSecondary)
+                }
+            }
+            acao?.invoke()
+        }
+        conteudo()
+    }
+}

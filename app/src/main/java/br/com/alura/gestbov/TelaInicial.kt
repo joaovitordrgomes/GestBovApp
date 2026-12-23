@@ -1,6 +1,10 @@
 package br.com.alura.gestbov
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Share
+import br.com.alura.gestbov.ui.theme.SageGreen
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -251,14 +255,6 @@ fun TelaInicialScreen(
             .fillMaxSize()
             .background(Background),
     ) {
-        Topo(
-            onAlertas = onAbrirAlertas,
-            onAparencia = onAbrirAparencia,
-            alertasPendentes = alertasPendentes,
-            alertasUrgentes = alertasUrgentes,
-            mostrarAlertas = perfil.alertas
-        )
-
         Conteudo(
             nomeUsuario = nomeUsuario,
             resumo = resumo,
@@ -290,6 +286,7 @@ fun TelaInicialScreen(
             animais = animais,
             alertasPendentes = alertasPendentes,
             onAbrirAlertas = onAbrirAlertas,
+            onAparencia = onAbrirAparencia,
             modifier = Modifier.weight(1f)
         )
     }
@@ -404,7 +401,7 @@ fun Topo(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Conteudo(
     modifier: Modifier = Modifier,
@@ -437,12 +434,11 @@ fun Conteudo(
     onCadastrar: () -> Unit = onAbrirAnimais,
     animais: List<Animal> = emptyList(),
     alertasPendentes: Int = 0,
-    onAbrirAlertas: () -> Unit = {}
+    onAbrirAlertas: () -> Unit = {},
+    onAparencia: (() -> Unit)? = null
 ) {
-    var maisAberto by remember { mutableStateOf(false) }
     val pesagemAtiva = operacoesAtivas.firstOrNull { it.tipo == "Pesagem" }
     val manejoAtivo = operacoesAtivas.firstOrNull { it.tipo != "Pesagem" }
-    // riscos do lote da pesagem aberta: o detalhe começa com o nome do estágio
     val loteAberto = remember(pesagemAtiva, animais) {
         pesagemAtiva?.let { op ->
             br.com.alura.gestbov.data.lotesParaPesagem(animais).firstOrNull { l ->
@@ -456,286 +452,376 @@ fun Conteudo(
     val bastaoLigado = estadoBastao?.status == StatusBastao.CONECTADO
     val balancaLigada = estadoBalanca?.status == StatusBastao.CONECTADO
 
+    // cabeçalho verde atrás da barra de status: ícones claros enquanto a tela inicial estiver aberta
+    IconesClarosNaBarraDeStatus()
+
     Column(
         modifier
             .fillMaxSize()
-            .padding(horizontal = Grade.margem)
+            .background(Background)
+            .verticalScroll(rememberScrollState())
     ) {
-        Regua()
+        // ------------------------------------------------ cabeçalho verde
         Column(
             Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .background(PrimaryGreen, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)
         ) {
-            // ------------------------------------------------ estado: celular / envio
-            val tituloEnvio = when {
-                sincronizando -> "Enviando…"
-                !online && pendentes > 0 -> "Sem internet · $pendentes guardados no celular"
-                !online -> "Sem internet · tudo fica salvo no celular"
-                pendentes > 0 -> "$pendentes ${if (pendentes == 1) "registro" else "registros"} para enviar"
-                else -> "Tudo enviado"
-            }
-            LinhaCaderneta(
-                titulo = tituloEnvio,
-                apoio = ultimaSincronizacao?.let { "última vez ${textoQuando(it)}" } ?: "ainda não enviou deste celular",
-                tituloForte = false,
-                alturaMinima = 52.dp,
-                modifier = Modifier.alvoTour("inicio.sincronizacao"),
-                inicio = {
-                    Icon(
-                        when {
-                            !online -> Icons.Outlined.CloudOff
-                            pendentes > 0 -> Icons.Outlined.CloudUpload
-                            else -> Icons.Outlined.CloudDone
-                        },
-                        contentDescription = null,
-                        tint = when {
-                            !online -> InfoText
-                            pendentes > 0 -> TextPrimary
-                            else -> SuccessText
-                        },
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                fim = {
-                    if (sincronizando) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = AccentText)
-                    } else if (online && pendentes > 0) {
-                        TextButton(onClick = onSincronizar, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Enviar", color = AccentText, style = MaterialTheme.typography.titleSmall)
-                        }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(R.drawable.logo2),
+                    contentDescription = "GestBov",
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                    modifier = Modifier.width(150.dp).height(32.dp)
+                )
+                Spacer(Modifier.weight(1f))
+                if (onAparencia != null) {
+                    IconButton(onClick = onAparencia, modifier = Modifier.size(48.dp).alvoTour("inicio.config")) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = Color.White)
                     }
                 }
-            )
-            // ------------------------------------------------ estado: bastão e balança
-            LinhaCaderneta(
-                titulo = when {
-                    bastaoLigado && balancaLigada -> "Bastão e balança ligados"
-                    bastaoLigado -> "Bastão ligado · balança desligada"
-                    balancaLigada -> "Balança ligada · bastão desligado"
-                    else -> "Bastão e balança desligados"
-                },
-                apoio = if (bastaoLigado) "passe o bastão para ver um animal" else "toque para ligar",
-                tituloForte = false,
-                alturaMinima = 52.dp,
-                modifier = Modifier.alvoTour("inicio.dispositivos"),
-                onClick = onAbrirCentral,
-                inicio = {
-                    Icon(
-                        if (bastaoLigado && balancaLigada) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
-                        contentDescription = null,
-                        tint = if (bastaoLigado && balancaLigada) SuccessText else WarningText,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            )
-
-            // ------------------------------------------------ gerente: o que pede atenção
-            if (perfil.resumo) {
-                Spacer(Modifier.height(Grade.secao))
-                Rotulo("Pede atenção")
-                LinhaCaderneta(
-                    titulo = when (alertasPendentes) {
-                        0 -> "Nada pede atenção agora"
-                        1 -> "1 alerta pede atenção"
-                        else -> "$alertasPendentes alertas pedem atenção"
-                    },
-                    apoio = if (resumo.emCarencia > 0) "${resumo.emCarencia} em carência" else null,
-                    alturaMinima = 60.dp,
-                    onClick = onAbrirAlertas,
-                    inicio = {
-                        Icon(
-                            if (alertasPendentes > 0) Icons.Outlined.WarningAmber else Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = if (alertasPendentes > 0) WarningText else SuccessText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    },
-                    fim = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AccentIcon) }
-                )
-                Spacer(Modifier.height(Grade.secao))
-                Rotulo("Rebanho hoje")
-                LinhaRazao("Animais", resumo.totalAnimais.toString())
-                LinhaRazao(
-                    "Última pesagem",
-                    when (val d = resumo.diasDesdeUltimaPesagem) {
-                        null -> "—"
-                        0 -> "hoje"
-                        1 -> "ontem"
-                        else -> "há $d dias"
-                    }
-                )
-                if (resumoDia != null && !resumoDia.vazio) {
-                    LinhaCaderneta(
-                        titulo = "Resumo do dia",
-                        apoio = "mandar por WhatsApp",
-                        tituloForte = false,
-                        onClick = onCompartilharResumo,
-                        fim = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AccentIcon) }
-                    )
-                }
             }
+            Text(
+                text = saudacao() + if (nomeUsuario.isBlank()) "" else ", $nomeUsuario",
+                modifier = Modifier.padding(top = 18.dp, end = 8.dp),
+                style = MaterialTheme.typography.headlineLarge,
+                color = Color.White
+            )
+            Text(
+                text = dataDeHoje(),
+                style = MaterialTheme.typography.bodyLarge,
+                color = SageGreen
+            )
+            // estado em pílulas: envio, bastão, balança (tocar abre o que resolve)
+            FlowRow(
+                modifier = Modifier.padding(top = 16.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PilulaEstado(
+                    texto = when {
+                        sincronizando -> "Enviando…"
+                        !online && pendentes > 0 -> "Sem internet · $pendentes no celular"
+                        !online -> "Sem internet"
+                        pendentes > 0 -> "$pendentes para enviar"
+                        else -> "Tudo enviado"
+                    },
+                    ok = online && pendentes == 0,
+                    icone = when {
+                        !online -> Icons.Outlined.CloudOff
+                        pendentes > 0 -> Icons.Outlined.CloudUpload
+                        else -> Icons.Outlined.CloudDone
+                    },
+                    onClick = if (online && pendentes > 0 && !sincronizando) onSincronizar else null,
+                    modifier = Modifier.alvoTour("inicio.sincronizacao")
+                )
+                PilulaEstado(
+                    texto = if (bastaoLigado) "Bastão ligado" else "Bastão desligado",
+                    ok = bastaoLigado,
+                    icone = Icons.Outlined.Sensors,
+                    onClick = onAbrirCentral,
+                    modifier = Modifier.alvoTour("inicio.dispositivos")
+                )
+                if (perfil.pesagem) PilulaEstado(
+                    texto = if (balancaLigada) "Balança ligada" else "Balança desligada",
+                    ok = balancaLigada,
+                    icone = Icons.Outlined.Scale,
+                    onClick = onAbrirCentral
+                )
+            }
+        }
 
-            // ------------------------------------------------ o que está aberto
-            if (pesagemAtiva != null || manejoAtivo != null) {
-                Spacer(Modifier.height(Grade.secao))
-                val op = pesagemAtiva ?: manejoAtivo!!
-                Rotulo(if (op === pesagemAtiva) "Pesagem aberta" else "Manejo aberto")
-                Text(
-                    if (op === pesagemAtiva) (loteAberto?.let { br.com.alura.gestbov.data.rotuloEstagio(it.nome) } ?: "Pesagem avulsa")
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // ------------------------------------------------ o que ficou aberto
+            val op = pesagemAtiva ?: manejoAtivo
+            if (op != null) {
+                val ehPesagem = op === pesagemAtiva
+                CartaoContinuar(
+                    rotulo = if (ehPesagem) "Pesagem em andamento" else "Manejo em andamento",
+                    titulo = if (ehPesagem) loteAberto?.let { br.com.alura.gestbov.data.rotuloEstagio(it.nome) } ?: "Pesagem avulsa"
                     else op.detalhe.substringBefore(" · "),
-                    modifier = Modifier.padding(top = 10.dp),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = TextPrimary
+                    feitos = op.quantidade,
+                    total = if (ehPesagem) loteAberto?.quantidade ?: 0 else 0,
+                    onContinuar = if (ehPesagem) onAbrirPesagem else onAbrirManejo
                 )
-                if (op === pesagemAtiva && loteAberto != null) {
-                    Riscos(op.quantidade, loteAberto.quantidade, Modifier.padding(top = 12.dp), altura = 24.dp)
-                }
-                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        op.quantidade.toString(),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = TextPrimary
-                    )
-                    Text(
-                        if (op === pesagemAtiva && loteAberto != null) " de ${loteAberto.quantidade} na lista" else " na lista",
-                        modifier = Modifier.padding(bottom = 6.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextSecondary
-                    )
+            }
+
+            if (perfil.pesagem && pesadosHoje > 0 && fotografadosHoje < pesadosHoje) {
+                CartaoAviso(
+                    titulo = "Fotografar os pesados de hoje",
+                    texto = "$fotografadosHoje de $pesadosHoje com foto",
+                    icone = Icons.Outlined.PhotoCamera,
+                    onClick = onAbrirFotosDepois
+                )
+            }
+
+            // ------------------------------------------------ atalhos
+            Text("O que vamos fazer?", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+            data class Atalho(val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)
+            val atalhos = buildList {
+                if (perfil.pesagem && pesagemAtiva == null) add(Atalho("Pesar", "balança + bastão", Icons.Outlined.Scale, "inicio.card.pesagem", onAbrirPesagem))
+                if (perfil.manejo) add(Atalho("Vacinar ou tratar", "vacina, vermífugo, remédio", Icons.Outlined.Vaccines, "inicio.card.manejo", onAbrirManejo))
+                if (perfil.cadastrar) add(Atalho("Cadastrar", "próximo brinco $proximo", Icons.Outlined.Add, null, onCadastrar))
+                if (perfil.mover) add(Atalho("Mover", "trocar estágio ou pasto", Icons.Outlined.SwapHoriz, "inicio.card.mover", onAbrirMover))
+                if (perfil.conferencia) add(Atalho("Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
+                if (perfil.anotacoes) add(Atalho("Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
+                if (perfil.historico) add(Atalho("Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
+                if (modoDesenvolvedor) add(Atalho("Classificar fotos", "só dev", Icons.Outlined.PhotoCamera, null, onAbrirClassificarFotos))
+            }
+            atalhos.chunked(2).forEachIndexed { linha, par ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    par.forEachIndexed { k, a ->
+                        CartaoAtalho(
+                            titulo = a.titulo,
+                            apoio = a.apoio,
+                            icone = a.icone,
+                            destaque = linha == 0 && k == 0,
+                            onClick = a.onClick,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .then(if (a.alvo != null) Modifier.alvoTour(a.alvo) else Modifier)
+                        )
+                    }
+                    if (par.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
 
-            if (modoDesenvolvedor) {
-                Spacer(Modifier.height(Grade.secao))
-                LinhaCaderneta(
-                    titulo = "Classificar fotos (dev)",
-                    apoio = "marque de que lado é cada foto sem lado",
-                    tituloForte = false,
-                    linhaEmCima = true,
-                    onClick = onAbrirClassificarFotos
-                )
-            }
-            Spacer(Modifier.height(Grade.secao))
-        }
-
-        // ------------------------------------------------ embaixo: secundárias + uma ação principal
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            if (perfil.manejo && perfil.pesagem) {
-                LinhaCaderneta(
-                    titulo = if (manejoAtivo != null) "Continuar o manejo" else "Vacinar ou tratar",
-                    alturaMinima = 64.dp,
-                    linhaEmCima = true,
-                    onClick = onAbrirManejo,
-                    modifier = Modifier.alvoTour("inicio.card.manejo"),
-                    inicio = { Icon(Icons.Outlined.Vaccines, contentDescription = null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                )
-            }
-            if (perfil.cadastrar) {
-                LinhaCaderneta(
-                    titulo = "Cadastrar animal",
-                    alturaMinima = 64.dp,
-                    onClick = onCadastrar,
-                    inicio = { Icon(Icons.Outlined.Add, contentDescription = null, tint = AccentIcon, modifier = Modifier.size(24.dp)) },
-                    fim = { Text("próximo $proximo", style = MaterialTheme.typography.bodyMedium, color = TextSecondary) }
-                )
-            }
-            LinhaCaderneta(
-                titulo = "Mais",
-                alturaMinima = 64.dp,
-                onClick = { maisAberto = true },
-                inicio = { Icon(Icons.Outlined.MoreHoriz, contentDescription = null, tint = AccentIcon, modifier = Modifier.size(24.dp)) },
-                fim = {
-                    Text(
-                        buildList {
-                            add("animais")
-                            if (perfil.mover) add("mover")
-                            if (perfil.conferencia) add("conferir")
-                            if (perfil.anotacoes) add("anotar")
-                        }.joinToString(", "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            // ------------------------------------------------ gerente: rebanho e o que pede atenção
+            if (perfil.resumo) {
+                Text("Rebanho", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Row(Modifier.fillMaxWidth().alvoTour("inicio.resumo"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NumeroRebanho("Animais", resumo.totalAnimais.toString(), Modifier.weight(1f), onClick = onAbrirAnimais)
+                    NumeroRebanho(
+                        "Última pesagem",
+                        when (val d = resumo.diasDesdeUltimaPesagem) {
+                            null -> "—"
+                            0 -> "hoje"
+                            1 -> "ontem"
+                            else -> "${d}d"
+                        },
+                        Modifier.weight(1f)
+                    )
+                    NumeroRebanho(
+                        "Em carência",
+                        resumo.emCarencia.toString(),
+                        Modifier.weight(1f),
+                        atencao = resumo.emCarencia > 0
                     )
                 }
-            )
-            Spacer(Modifier.height(Grade.bloco))
-            when {
-                perfil.pesagem -> BotaoPrincipal(
-                    texto = if (pesagemAtiva != null) "Continuar pesando" else "Pesar",
-                    onClick = onAbrirPesagem,
-                    modifier = Modifier.alvoTour("inicio.card.pesagem")
-                )
-                else -> BotaoPrincipal(
-                    texto = if (manejoAtivo != null) "Continuar o manejo" else "Vacinar ou tratar",
-                    onClick = onAbrirManejo
-                )
-            }
-        }
-    }
-
-    if (maisAberto) {
-        ModalBottomSheet(onDismissRequest = { maisAberto = false }, containerColor = Background) {
-            br.com.alura.gestbov.ui.theme.LetraDoAppEmJanela {
-                Column(Modifier.fillMaxWidth().padding(horizontal = Grade.margem).padding(bottom = 32.dp)) {
-                    Text("Mais", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Spacer(Modifier.height(12.dp))
-                    Regua()
-                    fun abrir(acao: () -> Unit): () -> Unit = { maisAberto = false; acao() }
-                    LinhaCaderneta(
-                        "Animais", apoio = "lista e fichas", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirAnimais), modifier = Modifier.alvoTour("inicio.card.animais"),
-                        inicio = { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                    )
-                    if (perfil.mover) LinhaCaderneta(
-                        "Mover animais", apoio = "trocar o estágio ou o pasto de vários", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirMover),
-                        inicio = { Icon(Icons.Outlined.SwapHoriz, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                    )
-                    if (perfil.conferencia) LinhaCaderneta(
-                        "Conferir o curral", apoio = "quem passou e quem falta", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirConferencia),
-                        inicio = { Icon(Icons.Outlined.FactCheck, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                    )
-                    if (perfil.anotacoes) LinhaCaderneta(
-                        "Anotar", apoio = "animal mancando, bicheira, outras", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirAnotacoes),
-                        inicio = { Icon(Icons.Outlined.EditNote, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                    )
-                    if (perfil.pesagem && pesadosHoje > 0 && fotografadosHoje < pesadosHoje) LinhaCaderneta(
-                        "Fotografar os pesados de hoje", apoio = "$fotografadosHoje de $pesadosHoje com foto", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirFotosDepois),
-                        inicio = { Icon(Icons.Outlined.PhotoCamera, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                    )
-                    if (perfil.historico) LinhaCaderneta(
-                        "Histórico", apoio = "manejos e pesagens", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirHistorico),
-                        inicio = { Icon(Icons.Outlined.History, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
-                    )
-                    LinhaCaderneta(
-                        "Bastão e balança", apoio = "ligar, testar, trocar", alturaMinima = 64.dp,
-                        onClick = abrir(onAbrirCentral),
-                        inicio = { Icon(Icons.Outlined.Sensors, null, tint = AccentIcon, modifier = Modifier.size(24.dp)) }
+                if (alertasPendentes > 0) {
+                    CartaoAviso(
+                        titulo = if (alertasPendentes == 1) "1 alerta pede atenção" else "$alertasPendentes alertas pedem atenção",
+                        texto = "Toque para ver",
+                        icone = Icons.Outlined.WarningAmber,
+                        atencao = true,
+                        onClick = onAbrirAlertas
                     )
                 }
+                if (resumoDia != null && !resumoDia.vazio) {
+                    CartaoAviso(
+                        titulo = "Resumo do dia",
+                        texto = "Mandar por WhatsApp",
+                        icone = Icons.Outlined.Share,
+                        onClick = onCompartilharResumo
+                    )
+                }
+            }
+            ultimaSincronizacao?.let {
+                Text(
+                    "Última sincronização ${textoQuando(it)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
             }
         }
     }
 }
 
-/** Linha de razão da caderneta: rótulo à esquerda, número grande à direita. */
+private fun saudacao(): String {
+    val hora = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    return when (hora) {
+        in 5..11 -> "Bom dia"
+        in 12..17 -> "Boa tarde"
+        else -> "Boa noite"
+    }
+}
+
+private fun dataDeHoje(): String =
+    SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("pt-BR")).format(Date())
+        .replaceFirstChar { it.uppercase() }
+
+/** Ícones da barra de status claros (o cabeçalho verde fica atrás dela). */
 @Composable
-private fun LinhaRazao(rotulo: String, valor: String) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(rotulo, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
-            Text(valor, style = MaterialTheme.typography.displaySmall, color = TextPrimary)
+private fun IconesClarosNaBarraDeStatus() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    val escuro = br.com.alura.gestbov.ui.theme.ModoTema.escuro
+    androidx.compose.runtime.DisposableEffect(escuro) {
+        var ctx: android.content.Context = view.context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val janela = (ctx as? android.app.Activity)?.window
+        val controle = janela?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        val anterior = controle?.isAppearanceLightStatusBars
+        controle?.isAppearanceLightStatusBars = false
+        onDispose { if (anterior != null) controle?.isAppearanceLightStatusBars = anterior }
+    }
+}
+
+/** Pílula de estado no cabeçalho verde: bolinha verde-clara (ok) ou amarela (confira). */
+@Composable
+private fun PilulaEstado(
+    texto: String,
+    ok: Boolean,
+    icone: ImageVector,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val forma = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .background(Color.White.copy(alpha = 0.16f), forma)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icone, contentDescription = null, tint = if (ok) Color(0xFFB9F0C6) else Color(0xFFFFD98A), modifier = Modifier.size(18.dp))
+        Text(texto, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+    }
+}
+
+/** Trabalho que ficou aberto: o mais importante da tela quando existe. */
+@Composable
+private fun CartaoContinuar(
+    rotulo: String,
+    titulo: String,
+    feitos: Int,
+    total: Int,
+    onContinuar: () -> Unit
+) {
+    val forma = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Surface, forma)
+            .border(1.dp, Border, forma)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(rotulo.uppercase(), style = MaterialTheme.typography.labelLarge, color = AccentText)
+        Text(titulo, style = MaterialTheme.typography.headlineMedium, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(feitos.toString(), style = MaterialTheme.typography.displayMedium, color = TextPrimary)
+            Text(
+                if (total > 0) " de $total" else if (feitos == 1) " animal" else " animais",
+                modifier = Modifier.padding(bottom = 4.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextSecondary
+            )
         }
-        androidx.compose.material3.HorizontalDivider(color = Border)
+        if (total > 0) {
+            val fracao = (feitos.toFloat() / total).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxWidth().height(10.dp).background(SageSurface, RoundedCornerShape(5.dp))) {
+                Box(Modifier.fillMaxWidth(fracao).height(10.dp).background(PrimaryGreen, RoundedCornerShape(5.dp)))
+            }
+        }
+        BotaoPrincipal(texto = "Continuar", onClick = onContinuar, altura = 60.dp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Atalho da grade: ícone num círculo, título e uma linha de apoio. O primeiro vem em verde. */
+@Composable
+private fun CartaoAtalho(
+    titulo: String,
+    apoio: String,
+    icone: ImageVector,
+    destaque: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val forma = RoundedCornerShape(22.dp)
+    val fundo = if (destaque) PrimaryGreen else Surface
+    Column(
+        modifier
+            .heightIn(min = 128.dp)
+            .background(fundo, forma)
+            .then(if (destaque) Modifier else Modifier.border(1.dp, Border, forma))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .background(if (destaque) Color.White.copy(alpha = 0.18f) else SageSurface, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icone, contentDescription = null, tint = if (destaque) Color.White else AccentIcon, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Text(titulo, style = MaterialTheme.typography.titleMedium, fontSize = spLimitado(17f, 1.25f), color = if (destaque) Color.White else TextPrimary)
+        Text(apoio, style = MaterialTheme.typography.bodySmall, color = if (destaque) SageGreen else TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Número do rebanho (gerente). */
+@Composable
+private fun NumeroRebanho(
+    rotulo: String,
+    valor: String,
+    modifier: Modifier = Modifier,
+    atencao: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    val forma = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .background(if (atencao) WarningBg else Surface, forma)
+            .border(1.dp, Border, forma)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Text(valor, style = MaterialTheme.typography.displaySmall, color = TextPrimary, maxLines = 1)
+        Text(rotulo, style = MaterialTheme.typography.bodySmall, color = if (atencao) TextPrimary else TextSecondary, maxLines = 2)
+    }
+}
+
+/** Linha-cartão para avisos e atalhos de uma linha (fotos, alertas, resumo do dia). */
+@Composable
+private fun CartaoAviso(
+    titulo: String,
+    texto: String,
+    icone: ImageVector,
+    onClick: () -> Unit,
+    atencao: Boolean = false
+) {
+    val forma = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (atencao) WarningBg else Surface, forma)
+            .border(1.dp, if (atencao) WarningText.copy(alpha = 0.35f) else Border, forma)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icone, contentDescription = null, tint = if (atencao) WarningText else AccentIcon, modifier = Modifier.size(26.dp))
+        Column(Modifier.weight(1f)) {
+            Text(titulo, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Text(texto, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AccentIcon)
     }
 }
 

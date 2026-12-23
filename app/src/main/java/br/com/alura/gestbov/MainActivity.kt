@@ -437,6 +437,17 @@ class MainActivity : ComponentActivity() {
                 val mostrarFaixa = usuario != null && pronto && splashMinimoConcluido &&
                         (!online || pendentes > 0 || pendentesFotos > 0) && !tecladoAberto && faixaFechada != chaveFaixa && !tourAberto
 
+                // barra de baixo: só nas telas "de abas" (não nas de trabalho, que têm o próprio botão)
+                val abaAtual = when (tela) {
+                    Tela.INICIAL -> br.com.alura.gestbov.ui.AbaNavegacao.INICIO
+                    Tela.ANIMAIS -> br.com.alura.gestbov.ui.AbaNavegacao.ANIMAIS
+                    Tela.ALERTAS -> br.com.alura.gestbov.ui.AbaNavegacao.ALERTAS
+                    Tela.HISTORICO -> br.com.alura.gestbov.ui.AbaNavegacao.HISTORICO
+                    else -> null
+                }
+                val mostrarBarra = usuario != null && pronto && splashMinimoConcluido && abaAtual != null && !tecladoAberto
+                val abas = usuario?.let { br.com.alura.gestbov.ui.abasDoPerfil(br.com.alura.gestbov.ui.perfilTelas(it.cargo)) }.orEmpty()
+
                 CompositionLocalProvider(LocalTour provides estadoTour) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Box(
@@ -447,7 +458,7 @@ class MainActivity : ComponentActivity() {
                                 .observarToquesTour(estadoTour)
                                 // a faixa já ocupa a área dos botões do sistema: a tela não repete esse espaço
                                 .then(
-                                    if (mostrarFaixa) Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                                    if (mostrarFaixa || mostrarBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars)
                                     else Modifier
                                 )
                         ) {
@@ -1055,6 +1066,7 @@ class MainActivity : ComponentActivity() {
                         } // Box
                         if (mostrarFaixa) {
                             FaixaConexao(
+                                modifier = if (mostrarBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier,
                                 online = online,
                                 pendentesAnimais = pendentesAnimais,
                                 pendentesAplicacoes = pendentesAplicacoes,
@@ -1079,6 +1091,24 @@ class MainActivity : ComponentActivity() {
                                             fichaCorrigir = true
                                             tela = Tela.FICHA
                                         }
+                                    }
+                                }
+                            )
+                        }
+                        if (mostrarBarra) {
+                            br.com.alura.gestbov.ui.BarraNavegacao(
+                                abas = abas,
+                                atual = abaAtual,
+                                alertas = alertas.quePedemAtencao(),
+                                onEscolher = { aba ->
+                                    tela = when (aba) {
+                                        br.com.alura.gestbov.ui.AbaNavegacao.INICIO -> Tela.INICIAL
+                                        br.com.alura.gestbov.ui.AbaNavegacao.ANIMAIS -> Tela.ANIMAIS
+                                        br.com.alura.gestbov.ui.AbaNavegacao.PESAR -> Tela.PESAGEM
+                                        br.com.alura.gestbov.ui.AbaNavegacao.MANEJO -> Tela.MANEJO
+                                        br.com.alura.gestbov.ui.AbaNavegacao.ALERTAS -> Tela.ALERTAS
+                                        br.com.alura.gestbov.ui.AbaNavegacao.HISTORICO -> Tela.HISTORICO
+                                        br.com.alura.gestbov.ui.AbaNavegacao.ANOTAR -> Tela.ANOTACOES
                                     }
                                 }
                             )

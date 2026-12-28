@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.HealthAndSafety
@@ -172,6 +173,9 @@ fun TelaInicialScreen(
     /** Animal lido pelo bastão + o que o peão escolheu fazer com ele. */
     onAcaoAnimal: (br.com.alura.gestbov.ui.AcaoAnimalLido, Animal, String) -> Unit = { _, a, _ -> onAbrirFicha(a) },
     onCadastrarComRfid: (String) -> Unit = {},
+    /** Chip lido que não é de ninguém: abre o "Vincular chip" já com ele. */
+    onVincularRfid: (String) -> Unit = {},
+    onAbrirVincular: () -> Unit = {},
     /** Cadastro sem RFID lido (atalho "Cadastrar animal"). */
     onCadastrar: () -> Unit = onAbrirAnimais,
     onAbrirAparencia: () -> Unit = {},
@@ -283,6 +287,7 @@ fun TelaInicialScreen(
             modoDesenvolvedor = modoDesenvolvedor,
             onAbrirClassificarFotos = onAbrirClassificarFotos,
             onCadastrar = onCadastrar,
+            onAbrirVincular = onAbrirVincular,
             animais = animais,
             alertasPendentes = alertasPendentes,
             onAbrirAlertas = onAbrirAlertas,
@@ -295,7 +300,7 @@ fun TelaInicialScreen(
         AlertDialogPadrao(
             onDismissRequest = { rfidNaoEncontrado = null },
             title = { Text("Brinco não cadastrado") },
-            text = { Text("Nenhum animal tem o RFID $codigo.") },
+            text = { Text("Nenhum animal tem o RFID $codigo. Se o animal já está cadastrado sem chip, vincule o chip ao brinco dele.") },
             confirmButton = {
                 if (perfil.cadastrar) TextButton(
                     onClick = {
@@ -306,10 +311,20 @@ fun TelaInicialScreen(
                 ) { Text("Cadastrar animal") }
             },
             dismissButton = {
-                TextButton(
-                    onClick = { rfidNaoEncontrado = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Fechar") }
+                Row {
+                    TextButton(
+                        onClick = { rfidNaoEncontrado = null },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Fechar") }
+                    // animal já cadastrado sem chip (ou com o chip perdido): é só vincular
+                    if (perfil.cadastrar) TextButton(
+                        onClick = {
+                            rfidNaoEncontrado = null
+                            onVincularRfid(codigo)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Vincular a um brinco") }
+                }
             }
         )
     }
@@ -432,6 +447,7 @@ fun Conteudo(
     modoDesenvolvedor: Boolean = false,
     onAbrirClassificarFotos: () -> Unit = {},
     onCadastrar: () -> Unit = onAbrirAnimais,
+    onAbrirVincular: () -> Unit = {},
     animais: List<Animal> = emptyList(),
     alertasPendentes: Int = 0,
     onAbrirAlertas: () -> Unit = {},
@@ -573,6 +589,7 @@ fun Conteudo(
                 if (perfil.mover) add(Atalho("Mover", "trocar estágio ou pasto", Icons.Outlined.SwapHoriz, "inicio.card.mover", onAbrirMover))
                 if (perfil.conferencia) add(Atalho("Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
                 if (perfil.anotacoes) add(Atalho("Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
+                if (perfil.cadastrar) add(Atalho("Vincular chip", "RFID no brinco", Icons.Outlined.Nfc, null, onAbrirVincular))
                 if (perfil.historico) add(Atalho("Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
                 if (modoDesenvolvedor) add(Atalho("Classificar fotos", "só dev", Icons.Outlined.PhotoCamera, null, onAbrirClassificarFotos))
             }

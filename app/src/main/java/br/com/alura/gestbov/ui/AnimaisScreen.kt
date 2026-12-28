@@ -149,6 +149,8 @@ fun AnimaisScreen(
     nomeFazenda: String? = null,
     bastao: BastaoBluetooth? = null,
     onCadastrarComRfid: (String) -> Unit = {},
+    /** Chip sem dono: vincular a um animal já cadastrado. null = sem o botão. */
+    onVincularRfid: ((String) -> Unit)? = null,
     /** Animais em carência (id na base -> data final). Vazio = não mostra o selo. */
     carencias: Map<String, String> = emptyMap(),
     /** Última pesagem de cada animal (brinco em minúsculas -> data em millis). */
@@ -700,7 +702,15 @@ fun AnimaisScreen(
                 }) { Text("Cadastrar animal") }
             },
             dismissButton = {
-                TextButton(onClick = { rfidNaoEncontrado = null }) { Text("Fechar") }
+                Row {
+                    TextButton(onClick = { rfidNaoEncontrado = null }) { Text("Fechar") }
+                    onVincularRfid?.let { vincular ->
+                        TextButton(onClick = {
+                            rfidNaoEncontrado = null
+                            vincular(codigo)
+                        }) { Text("Vincular a um brinco") }
+                    }
+                }
             }
         )
     }

@@ -164,6 +164,16 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Anotação de animal doente ou com bicheira tem o atalho Aplicar tratamento, que abre a ficha já na aplicação. É opcional: sem remédio na mão, só anote e aplique depois. Na ficha do animal também aparecem as anotações dele, e todas ficam no Histórico (filtro Anotação)."
         )
     ),
+    VINCULAR(
+        "Vincular chip",
+        listOf(
+            "Use para ligar o chip (RFID) ao brinco visual de um animal que já está cadastrado: animal sem chip, chip perdido ou trocado.",
+            "Pode ser em qualquer ordem: passe o bastão no chip e depois digite ou fale o brinco, ou escolha o brinco primeiro e depois passe o bastão.",
+            "Antes de gravar, a tela mostra o que vai acontecer. Se o animal já tinha outro chip, avisa que vai trocar. Se o chip já é de outro animal, não deixa.",
+            "Toque em Vincular (ou diga \"confirmar\" com o microfone ligado). Funciona sem internet: sobe na sincronização.",
+            "Trocou o chip errado? Em Vinculados agora, toque em Desfazer e o chip antigo volta."
+        )
+    ),
     HISTORICO(
         "Histórico",
         listOf(

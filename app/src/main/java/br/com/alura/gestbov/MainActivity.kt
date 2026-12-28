@@ -152,13 +152,13 @@ import br.com.alura.gestbov.ui.theme.TextPrimary
 import br.com.alura.gestbov.ui.theme.TextSecondary
 import android.util.Log
 
-private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOS_DEPOIS, CLASSIFICAR_FOTOS }
+private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOS_DEPOIS, CLASSIFICAR_FOTOS, VINCULAR }
 
 /** Profundidade da tela: entrar mais fundo desliza da direita, voltar desliza da esquerda. */
 private val Tela.nivel: Int
     get() = when (this) {
         Tela.INICIAL -> 0
-        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOS_DEPOIS, Tela.CLASSIFICAR_FOTOS -> 1
+        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOS_DEPOIS, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR -> 1
         Tela.CADASTRO, Tela.FICHA -> 2
     }
 
@@ -189,6 +189,7 @@ private fun Tela.paraAjuda(): TopicoAjuda = when (this) {
     Tela.ALERTAS -> TopicoAjuda.ALERTAS
     Tela.FOTOS_DEPOIS -> TopicoAjuda.PESAGEM
     Tela.CLASSIFICAR_FOTOS -> TopicoAjuda.PESAGEM
+    Tela.VINCULAR -> TopicoAjuda.VINCULAR
 }
 
 class MainActivity : ComponentActivity() {
@@ -558,6 +559,8 @@ class MainActivity : ComponentActivity() {
                                                     },
                                                     onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.INICIAL; tela = Tela.CADASTRO },
                                                     onCadastrar = { rfidNovo = null; origemCadastro = Tela.INICIAL; tela = Tela.CADASTRO },
+                                                    onVincularRfid = { codigoParaTela = it; tela = Tela.VINCULAR },
+                                                    onAbrirVincular = { codigoParaTela = null; tela = Tela.VINCULAR },
                                                     onAbrirAparencia = { aparenciaAberta = true },
                                                     resumoDia = resumoDia,
                                                     operacoesAtivas = operacoesAtivas,
@@ -823,6 +826,21 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
+                                            Tela.VINCULAR -> {
+                                                BackHandler { tela = Tela.INICIAL }
+                                                br.com.alura.gestbov.ui.VincularRfidScreen(
+                                                    animais = animais,
+                                                    bastao = viewModel.bastao,
+                                                    // mesma gravação da ficha: sem internet fica na fila e sobe depois
+                                                    onVincular = { animal, rfid, aoTerminar ->
+                                                        viewModel.salvarEdicao(animal.copy(rfid = rfid), aoTerminar)
+                                                    },
+                                                    onVoltar = { tela = Tela.INICIAL },
+                                                    rfidInicial = codigoParaTela,
+                                                    onRfidInicialUsado = { codigoParaTela = null }
+                                                )
+                                            }
+
                                             Tela.CLASSIFICAR_FOTOS -> {
                                                 BackHandler { tela = Tela.INICIAL }
                                                 // só dev: quem não é volta para o início (cargo mudou, outra conta)
@@ -918,6 +936,7 @@ class MainActivity : ComponentActivity() {
                                                     nomeFazenda = usuario.fazenda?.nome,
                                                     bastao = viewModel.bastao,
                                                     onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.ANIMAIS; tela = Tela.CADASTRO },
+                                                    onVincularRfid = { codigoParaTela = it; tela = Tela.VINCULAR },
                                                     carencias = carencias,
                                                     ultimaPesagem = ultimaPesagem,
                                                     errosEnvio = errosAnimais,

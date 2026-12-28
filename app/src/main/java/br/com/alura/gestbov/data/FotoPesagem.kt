@@ -83,8 +83,9 @@ data class FotoPesagem(
     /** id do animal na base, guardado aqui porque o animal pode sair do celular antes do envio. */
     val animalRemotoId: String? = null,
     /**
-     * true = o animal ainda não estava na base ao pesar. O peso dele sobe com o cadastro, sem
-     * gerar pesagem: a foto vai só com o peso, depois do cadastro.
+     * true = a foto não espera pesagem: sobe assim que o animal estiver na base. Dois casos:
+     * animal que ainda não estava na base ao pesar (vai só com o peso), e foto do "Fotografar
+     * rebanho" (vai sem peso; a base junta com a pesagem mais próxima, GET /animais/fotos/treino).
      */
     val semPesagem: Boolean = false,
     /** Ângulo da câmera com o horizonte no clique, em graus (negativo = para baixo). null = sem sensor. */

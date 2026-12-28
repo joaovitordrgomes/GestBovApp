@@ -87,7 +87,6 @@ import br.com.alura.gestbov.data.Fornecedor
 import br.com.alura.gestbov.data.FotoPesagem
 import br.com.alura.gestbov.data.PesadoDoDia
 import br.com.alura.gestbov.data.EstadoFoto
-import br.com.alura.gestbov.data.chaveFotos
 import br.com.alura.gestbov.data.inicioDeHoje
 import br.com.alura.gestbov.data.TipoEvento
 import br.com.alura.gestbov.data.AppDatabase
@@ -1609,91 +1608,63 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ------------------------------------------------ foto depois da pesagem
+    // ------------------------------------------------ fotografar rebanho (treino da IA)
 
-    /** Meia-noite de hoje, conferida a cada minuto: a lista vira sozinha no outro dia. */
-    private val inicioDoDia = kotlinx.coroutines.flow.flow {
-        while (true) {
-            emit(inicioDeHoje())
-            kotlinx.coroutines.delay(60_000)
-        }
-    }.distinctUntilChanged()
+    // Última foto de cada animal tirada neste celular ("fazenda|animalId" -> millis). Serve só
+    // para a tela mostrar quem já foi fotografado hoje e quem está há tempo sem foto.
+    private val prefsFotosRebanho = app.getSharedPreferences("gestbov_fotos_rebanho", Context.MODE_PRIVATE)
+    private val _ultimaFotoRebanho = MutableStateFlow(lerUltimasFotos())
 
-    /** Animais pesados hoje (a última pesagem de cada um), para a foto depois da pesagem. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val pesadosHoje: StateFlow<List<PesadoDoDia>> =
-        combine(_sessao.map { it?.fazendaId }.distinctUntilChanged(), inicioDoDia) { f, d -> f to d }
-            .flatMapLatest { (fazendaId, desde) ->
-                if (fazendaId == null) flowOf(emptyList())
-                else db.pesadoDoDiaDao().observarDesde(fazendaId, desde)
-            }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** "fazenda|animalId" -> quando foi a última foto do animal neste celular. */
+    val ultimaFotoRebanho: StateFlow<Map<String, Long>> = _ultimaFotoRebanho.asStateFlow()
 
-    private val prefsFotosDepois = app.getSharedPreferences("gestbov_fotos_depois", Context.MODE_PRIVATE)
-    private val _fotosDepois = MutableStateFlow(lerFotosDepois())
-
-    /** Quantas fotos cada pesagem ganhou depois ([chaveFotos] -> quantidade). */
-    val fotosDepois: StateFlow<Map<String, Int>> = _fotosDepois.asStateFlow()
-
-    /** Lê a contagem e esquece as de pesagens com mais de 2 dias. */
-    private fun lerFotosDepois(): Map<String, Int> {
-        val corte = inicioDeHoje() - 2 * 24 * 60 * 60 * 1000L
-        val todas = prefsFotosDepois.all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
-        val validas = todas.filterKeys { k -> (k.substringAfterLast('|').toLongOrNull() ?: 0L) >= corte }
-        if (validas.size != todas.size) {
-            prefsFotosDepois.edit().apply {
-                (todas.keys - validas.keys).forEach { remove(it) }
-            }.apply()
-        }
-        return validas
-    }
+    private fun lerUltimasFotos(): Map<String, Long> =
+        prefsFotosRebanho.all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap()
 
     /**
-     * Foto tirada depois da pesagem e conferida pelo peão: entra direto na fila de envio, com o
-     * peso e a pesagem do animal. [onResultado] recebe null (deu certo) ou o motivo.
+     * Foto do rebanho conferida pelo peão: vai para a fila de envio ligada só ao animal (sem
+     * peso). A base junta cada foto com a pesagem mais próxima do animal depois
+     * (GET /animais/fotos/treino). [onResultado] recebe null (deu certo) ou o motivo.
      */
-    fun guardarFotoDepois(pesado: PesadoDoDia, foto: FotoTirada, onResultado: (String?) -> Unit) {
+    fun guardarFotoRebanho(animal: Animal, foto: FotoTirada, onResultado: (String?) -> Unit) {
         val nome = "${foto.chave}.jpg"
         viewModelScope.launch {
             try {
-                // relê: a pesagem pode ter subido (ou sido recusada) com a câmera aberta
-                val p = db.pesadoDoDiaDao().porId(pesado.id)
-                if (p == null || p.pesadoEm < inicioDeHoje()) {
+                // relê: o animal pode ter saído do rebanho com a câmera aberta
+                val a = db.animalDao().porId(animal.id)
+                if (a == null) {
                     apagarArquivosDeFoto(listOf(nome))
-                    onResultado("Esse animal não está mais na lista de hoje: a foto foi descartada.")
+                    onResultado("Esse animal não está mais no rebanho: a foto foi descartada.")
                     return@launch
                 }
-                // pesagem que já subiu, mas sem o id guardado: a foto vai só com o peso
-                val pesagemPerdida = p.pesagemChave != null && p.pesagemId == null &&
-                        db.pesagemPendenteDao().listar(p.fazendaId).none { it.chave == p.pesagemChave }
                 db.fotoPesagemDao().inserir(
                     FotoPesagem(
-                        fazendaId = p.fazendaId,
-                        animalId = p.animalId,
-                        brinco = p.brinco,
+                        fazendaId = a.fazendaId,
+                        animalId = a.id,
+                        brinco = a.brinco,
                         arquivo = nome,
                         chave = foto.chave,
                         tiradaEm = foto.tiradaEm,
-                        peso = p.peso,
-                        pesagemChave = p.pesagemChave.takeUnless { pesagemPerdida },
-                        pesagemId = p.pesagemId,
-                        animalRemotoId = p.animalRemotoId,
-                        semPesagem = p.semPesagem || pesagemPerdida,
+                        peso = null,
+                        pesagemChave = null,
+                        pesagemId = null,
+                        animalRemotoId = a.remotoId,
+                        // sem pesagem: sobe assim que o animal estiver na base
+                        semPesagem = true,
                         inclinacao = foto.inclinacao?.inclinacao,
                         rotacao = foto.inclinacao?.rotacao,
                         estado = EstadoFoto.PENDENTE
                     )
                 )
                 withContext(Dispatchers.IO) { arquivosFoto.completarExif(nome) }
-                val chave = p.chaveFotos()
-                val n = (_fotosDepois.value[chave] ?: 0) + 1
-                prefsFotosDepois.edit().putInt(chave, n).apply()
-                _fotosDepois.update { it + (chave to n) }
+                val chave = "${a.fazendaId}|${a.id}"
+                prefsFotosRebanho.edit().putLong(chave, foto.tiradaEm).apply()
+                _ultimaFotoRebanho.update { it + (chave to foto.tiradaEm) }
                 onResultado(null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Foto depois: não consegui guardar: $e")
+                Log.w(TAG, "Foto do rebanho: não consegui guardar: $e")
                 apagarArquivosDeFoto(listOf(nome))
                 onResultado("Não consegui guardar a foto. Tente de novo.")
             }

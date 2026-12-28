@@ -91,7 +91,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import br.com.alura.gestbov.data.chaveFotos
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
@@ -152,13 +151,13 @@ import br.com.alura.gestbov.ui.theme.TextPrimary
 import br.com.alura.gestbov.ui.theme.TextSecondary
 import android.util.Log
 
-private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOS_DEPOIS, CLASSIFICAR_FOTOS, VINCULAR }
+private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOGRAFAR, CLASSIFICAR_FOTOS, VINCULAR }
 
 /** Profundidade da tela: entrar mais fundo desliza da direita, voltar desliza da esquerda. */
 private val Tela.nivel: Int
     get() = when (this) {
         Tela.INICIAL -> 0
-        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOS_DEPOIS, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR -> 1
+        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOGRAFAR, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR -> 1
         Tela.CADASTRO, Tela.FICHA -> 2
     }
 
@@ -187,7 +186,7 @@ private fun Tela.paraAjuda(): TopicoAjuda = when (this) {
     Tela.HISTORICO -> TopicoAjuda.HISTORICO
     Tela.CENTRAL -> TopicoAjuda.CENTRAL
     Tela.ALERTAS -> TopicoAjuda.ALERTAS
-    Tela.FOTOS_DEPOIS -> TopicoAjuda.PESAGEM
+    Tela.FOTOGRAFAR -> TopicoAjuda.FOTOGRAFAR
     Tela.CLASSIFICAR_FOTOS -> TopicoAjuda.PESAGEM
     Tela.VINCULAR -> TopicoAjuda.VINCULAR
 }
@@ -380,8 +379,7 @@ class MainActivity : ComponentActivity() {
                 val pendentesEdicoes by viewModel.pendentesEdicoes.collectAsStateWithLifecycle()
                 val pendentesFotos by viewModel.pendentesFotos.collectAsStateWithLifecycle()
                 val fotosNoCelular by viewModel.fotosNoCelular.collectAsStateWithLifecycle()
-                val pesadosHoje by viewModel.pesadosHoje.collectAsStateWithLifecycle()
-                val fotosDepois by viewModel.fotosDepois.collectAsStateWithLifecycle()
+                val ultimaFotoRebanho by viewModel.ultimaFotoRebanho.collectAsStateWithLifecycle()
                 val enviando by viewModel.enviando.collectAsStateWithLifecycle()
                 val erroEnvio by viewModel.erroEnvio.collectAsStateWithLifecycle()
                 // selo do sino: alertas que pedem ação (a tela Alertas monta a mesma lista)
@@ -570,9 +568,8 @@ class MainActivity : ComponentActivity() {
                                                     eventos = eventos,
                                                     errosAnimais = errosAnimais,
                                                     anotacoesDe = viewModel::anotacoesDoAnimal,
-                                                    pesadosHoje = pesadosHoje.size,
-                                                    fotografadosHoje = pesadosHoje.count { (fotosDepois[it.chaveFotos()] ?: 0) > 0 },
-                                                    onAbrirFotosDepois = { tela = Tela.FOTOS_DEPOIS },
+                                                    fotografadosHoje = br.com.alura.gestbov.data.inicioDeHoje().let { hoje -> animais.count { (ultimaFotoRebanho["${it.fazendaId}|${it.id}"] ?: 0L) >= hoje } },
+                                                    onAbrirFotografar = { tela = Tela.FOTOGRAFAR },
                                                     modoDesenvolvedor = usuario.ehDev(),
                                                     onAbrirClassificarFotos = { tela = Tela.CLASSIFICAR_FOTOS },
                                                     onCompartilharResumo = {
@@ -814,13 +811,14 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            Tela.FOTOS_DEPOIS -> {
+                                            Tela.FOTOGRAFAR -> {
                                                 BackHandler { tela = Tela.INICIAL }
-                                                br.com.alura.gestbov.ui.FotosDepoisScreen(
-                                                    pesados = pesadosHoje,
-                                                    fotografados = fotosDepois,
+                                                br.com.alura.gestbov.ui.FotografarRebanhoScreen(
+                                                    animais = animais,
+                                                    bastao = viewModel.bastao,
+                                                    ultimaFoto = ultimaFotoRebanho,
                                                     arquivos = viewModel.arquivosFoto,
-                                                    onUsarFoto = viewModel::guardarFotoDepois,
+                                                    onUsarFoto = viewModel::guardarFotoRebanho,
                                                     onDescartarArquivo = viewModel::descartarArquivoFoto,
                                                     onVoltar = { tela = Tela.INICIAL }
                                                 )

@@ -164,6 +164,16 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Anotação de animal doente ou com bicheira tem o atalho Aplicar tratamento, que abre a ficha já na aplicação. É opcional: sem remédio na mão, só anote e aplique depois. Na ficha do animal também aparecem as anotações dele, e todas ficam no Histórico (filtro Anotação)."
         )
     ),
+    FOTOGRAFAR(
+        "Fotografar rebanho",
+        listOf(
+            "Estas fotos ensinam a IA a estimar o peso pela câmera. Não precisa ser na balança: fotografe no pasto, no corredor ou no curral, quando der.",
+            "Passe o bastão, fale \"brinco 422\" com o microfone ligado ou digite o brinco: a câmera abre para aquele animal.",
+            "Fotografe de lado, com o animal inteiro na foto, a uns 5 metros. Confira e toque em Usar foto (ou diga \"confirmar\").",
+            "A foto vai ligada ao animal e à data, sem peso. A base junta com a pesagem do animal mais perto daquela data, antes ou depois.",
+            "Faltam fotografar mostra quem está há mais de 30 dias sem foto neste celular. Fotografados hoje deixa tirar mais uma do mesmo animal."
+        )
+    ),
     VINCULAR(
         "Vincular chip",
         listOf(

@@ -197,7 +197,7 @@ fun TelaInicialScreen(
     /** Foto depois da pesagem: quantos foram pesados hoje e quantos já têm foto. */
     pesadosHoje: Int = 0,
     fotografadosHoje: Int = 0,
-    onAbrirFotosDepois: () -> Unit = {},
+    onAbrirFotografar: () -> Unit = {},
     /** Só o cargo dev vê o atalho para marcar o lado das fotos que subiram sem lado. */
     modoDesenvolvedor: Boolean = false,
     onAbrirClassificarFotos: () -> Unit = {},
@@ -283,7 +283,7 @@ fun TelaInicialScreen(
             perfil = perfil,
             pesadosHoje = pesadosHoje,
             fotografadosHoje = fotografadosHoje,
-            onAbrirFotosDepois = onAbrirFotosDepois,
+            onAbrirFotografar = onAbrirFotografar,
             modoDesenvolvedor = modoDesenvolvedor,
             onAbrirClassificarFotos = onAbrirClassificarFotos,
             onCadastrar = onCadastrar,
@@ -443,7 +443,7 @@ fun Conteudo(
     perfil: br.com.alura.gestbov.ui.PerfilTelas = br.com.alura.gestbov.ui.PerfilTelas.COMPLETO,
     pesadosHoje: Int = 0,
     fotografadosHoje: Int = 0,
-    onAbrirFotosDepois: () -> Unit = {},
+    onAbrirFotografar: () -> Unit = {},
     modoDesenvolvedor: Boolean = false,
     onAbrirClassificarFotos: () -> Unit = {},
     onCadastrar: () -> Unit = onAbrirAnimais,
@@ -570,15 +570,6 @@ fun Conteudo(
                 )
             }
 
-            if (perfil.pesagem && pesadosHoje > 0 && fotografadosHoje < pesadosHoje) {
-                CartaoAviso(
-                    titulo = "Fotografar os pesados de hoje",
-                    texto = "$fotografadosHoje de $pesadosHoje com foto",
-                    icone = Icons.Outlined.PhotoCamera,
-                    onClick = onAbrirFotosDepois
-                )
-            }
-
             // ------------------------------------------------ atalhos
             Text("O que vamos fazer?", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
             data class Atalho(val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)
@@ -590,6 +581,7 @@ fun Conteudo(
                 if (perfil.conferencia) add(Atalho("Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
                 if (perfil.anotacoes) add(Atalho("Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
                 if (perfil.cadastrar) add(Atalho("Vincular chip", "RFID no brinco", Icons.Outlined.Nfc, null, onAbrirVincular))
+                if (perfil.pesagem) add(Atalho("Fotografar", if (fotografadosHoje > 0) "$fotografadosHoje hoje · para a IA" else "fotos para a IA", Icons.Outlined.PhotoCamera, null, onAbrirFotografar))
                 if (perfil.historico) add(Atalho("Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
                 if (modoDesenvolvedor) add(Atalho("Classificar fotos", "só dev", Icons.Outlined.PhotoCamera, null, onAbrirClassificarFotos))
             }

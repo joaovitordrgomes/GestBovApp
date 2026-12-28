@@ -1875,6 +1875,42 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Vincular chip (tela Vincular chip). Animal sem chip e com internet: rota própria da base
+     * (associar-rfid), que o peão também pode usar e guarda quem associou. Troca de chip, ou sem
+     * internet: mesma gravação da edição da ficha (sem internet fica na fila).
+     * Devolve null se gravou, ou a mensagem de erro.
+     */
+    fun vincularRfid(animal: Animal, rfid: String, onResultado: (String?) -> Unit) {
+        viewModelScope.launch {
+            val chip = rfid.trim()
+            val remotoId = animal.remotoId
+            val semChip = animal.rfid.isNullOrBlank()
+            if (!semChip || remotoId == null || !_online.value) {
+                onResultado(gravarEdicao(animal.copy(rfid = chip), sincronizarDepois = true))
+                return@launch
+            }
+            try {
+                db.animalDao().listar(animal.fazendaId)
+                    .firstOrNull { it.id != animal.id && it.rfid?.trim() == chip }
+                    ?.let { onResultado("O RFID $chip já é do brinco ${it.brinco}."); return@launch }
+                api.associarRfid(remotoId, br.com.alura.gestbov.api.AssociarRfidRequest(chip)).garantirSucesso()
+                val antes = db.animalDao().porId(animal.id) ?: animal
+                val depois = antes.copy(rfid = chip)
+                db.animalDao().atualizar(depois)
+                registrarEventos(eventosDaEdicao(antes, depois))
+                onResultado(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HttpException) {
+                onResultado(e.mensagemDaApi() ?: "A base recusou o chip (erro ${e.code()}).")
+            } catch (_: Exception) {
+                // caiu a rede no meio: grava como edição e sobe na sincronização
+                onResultado(gravarEdicao(animal.copy(rfid = chip), sincronizarDepois = true))
+            }
+        }
+    }
+
     /** Devolve null se salvou, ou a mensagem de erro. */
     fun salvarEdicao(animal: Animal, onResultado: (String?) -> Unit) {
         viewModelScope.launch { onResultado(gravarEdicao(animal, sincronizarDepois = true)) }

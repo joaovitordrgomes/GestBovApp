@@ -285,3 +285,6 @@ data class FotosSemPosicaoResponse(
 
 /** Body do PATCH: um dos códigos de [br.com.alura.gestbov.data.PosicaoFoto]. */
 data class MarcarPosicaoRequest(val posicao: String)
+
+/** POST /animais/{id}/associar-rfid. */
+data class AssociarRfidRequest(val rfid: String)

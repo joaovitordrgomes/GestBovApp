@@ -58,6 +58,16 @@ interface GestBovApi {
         @Body body: AtualizarAnimalRequest
     ): Response<JsonElement>
 
+    /**
+     * Grava o chip lido num animal ativo que ainda não tem RFID (15 dígitos). Qualquer cargo,
+     * peão incluído (weighings.create). Trocar um chip que já existe continua no PATCH.
+     */
+    @POST("animais/{animal_id}/associar-rfid")
+    suspend fun associarRfid(
+        @Path("animal_id") animalId: String,
+        @Body body: AssociarRfidRequest
+    ): Response<JsonElement>
+
     @DELETE("animais/{animal_id}")
     suspend fun excluirAnimalRemoto(@Path("animal_id") animalId: String): Response<JsonElement>
 

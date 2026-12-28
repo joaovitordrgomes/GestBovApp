@@ -42,6 +42,9 @@ import br.com.alura.gestbov.data.SituacaoVinculo
 import br.com.alura.gestbov.data.animalPeloBrinco
 import br.com.alura.gestbov.data.avaliarVinculo
 import br.com.alura.gestbov.data.donoDoChip
+import br.com.alura.gestbov.data.chipValido
+import br.com.alura.gestbov.data.normalizarChip
+import br.com.alura.gestbov.data.DIGITOS_RFID
 import br.com.alura.gestbov.ui.theme.AccentText
 import br.com.alura.gestbov.ui.theme.Background
 import br.com.alura.gestbov.ui.theme.DangerBg
@@ -100,7 +103,7 @@ fun VincularRfidScreen(
     }
 
     fun lerChip(codigo: String) {
-        val c = codigo.trim()
+        val c = normalizarChip(codigo)
         if (c.isEmpty() || gravando) return
         chip = c
         chipDigitado = ""
@@ -115,6 +118,11 @@ fun VincularRfidScreen(
                 avisar("Este chip já é do brinco ${dono.brinco}. Não dá para usar em outro animal.", erro = true)
                 som.erro()
                 fala.falar("Atenção. Este chip já é do brinco ${soletrar(dono.brinco)}")
+            }
+            !chipValido(c) -> {
+                avisar("O código $c não tem os $DIGITOS_RFID dígitos do brinco eletrônico. Passe o bastão de novo.", erro = true)
+                som.erro()
+                fala.falar("Chip com número errado. Passe de novo.")
             }
             atual == null -> {
                 avisar("Chip novo. Agora fale ou digite o brinco do animal.")
@@ -213,6 +221,7 @@ fun VincularRfidScreen(
                     is SituacaoVinculo.Troca -> RespostaVoz.Ok("O brinco ${soletrar(a.brinco)} já tem outro chip. Diga confirmar para trocar.")
                     SituacaoVinculo.JaVinculado -> RespostaVoz.Ok("Este chip já é do brinco ${soletrar(a.brinco)}.")
                     is SituacaoVinculo.DeOutro -> RespostaVoz.Erro("Este chip já é do brinco ${soletrar(s.brinco)}.")
+                    SituacaoVinculo.ChipInvalido -> RespostaVoz.Erro("O número do chip está errado. Passe o bastão de novo.")
                 }
             },
             confirmar = {
@@ -222,6 +231,7 @@ fun VincularRfidScreen(
                         RespostaVoz.Erro(if (chip == null) "Passe o bastão no chip primeiro." else "Fale o brinco primeiro.")
                     SituacaoVinculo.JaVinculado -> RespostaVoz.Ok("Já está vinculado.")
                     is SituacaoVinculo.DeOutro -> RespostaVoz.Erro("Este chip é de outro animal.")
+                    SituacaoVinculo.ChipInvalido -> RespostaVoz.Erro("O número do chip está errado. Passe o bastão de novo.")
                 }
             },
             cancelar = { limpar(); RespostaVoz.Ok("Limpei. Passe o bastão ou fale o brinco.") },
@@ -350,6 +360,10 @@ fun VincularRfidScreen(
                 when (val s = situacao) {
                     SituacaoVinculo.Incompleto -> Unit
                     SituacaoVinculo.JaVinculado -> Faixa("Este chip já é do brinco ${animal?.brinco}. Nada a fazer.", SuccessBg, SuccessText)
+                    SituacaoVinculo.ChipInvalido -> Faixa(
+                        "O chip precisa ter $DIGITOS_RFID dígitos (o número do brinco eletrônico). Passe o bastão de novo ou confira o número digitado.",
+                        DangerBg, DangerText
+                    )
                     is SituacaoVinculo.DeOutro -> Faixa(
                         "Este chip já é do brinco ${s.brinco}. Um chip só pode ser de um animal: confira se leu o brinco certo.",
                         DangerBg, DangerText

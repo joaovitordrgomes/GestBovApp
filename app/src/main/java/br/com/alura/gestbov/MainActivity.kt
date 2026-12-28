@@ -831,9 +831,9 @@ class MainActivity : ComponentActivity() {
                                                 br.com.alura.gestbov.ui.VincularRfidScreen(
                                                     animais = animais,
                                                     bastao = viewModel.bastao,
-                                                    // mesma gravação da ficha: sem internet fica na fila e sobe depois
+                                                    // animal sem chip: rota associar-rfid (peão pode); troca/offline: edição da ficha
                                                     onVincular = { animal, rfid, aoTerminar ->
-                                                        viewModel.salvarEdicao(animal.copy(rfid = rfid), aoTerminar)
+                                                        viewModel.vincularRfid(animal, rfid, aoTerminar)
                                                     },
                                                     onVoltar = { tela = Tela.INICIAL },
                                                     rfidInicial = codigoParaTela,

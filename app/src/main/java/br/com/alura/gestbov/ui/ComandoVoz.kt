@@ -24,7 +24,8 @@ enum class CampoVoz(val rotulo: String) {
     NASCIMENTO("nascimento"), ENTRADA("data de entrada"), MAE("mãe"), PAI("pai"),
     OBSERVACAO("observação"),
     // daqui para baixo não são campos: só palavras de ação
-    MACHO("macho"), FEMEA("fêmea"), SALVAR("salvar"), PARAR("parar"), LIMPAR("limpar")
+    MACHO("macho"), FEMEA("fêmea"), SALVAR("salvar"), PARAR("parar"), LIMPAR("limpar"),
+    CONFIRMAR("confirmar"), CORRIGIR("corrigir"), DESFAZER("desfazer")
 }
 
 /** O que o peão pediu. Uma fala pode trazer vários. */
@@ -55,6 +56,12 @@ sealed class ComandoVoz {
     data class Limpar(val campo: CampoVoz) : ComandoVoz()
     object Salvar : ComandoVoz()
     object Parar : ComandoVoz()
+    /** Responde "sim" à pergunta aberta (revisão do cadastro, desfazer). */
+    object Confirmar : ComandoVoz()
+    /** Responde "não": volta para corrigir. */
+    object Corrigir : ComandoVoz()
+    /** Desfazer o último cadastro (o app pergunta antes). */
+    object Desfazer : ComandoVoz()
     /** Pediu um campo mas o valor não deu: a tela avisa com som. */
     data class Erro(val mensagem: String) : ComandoVoz()
 }
@@ -93,7 +100,12 @@ private val GATILHOS: List<Pair<List<String>, CampoVoz>> = listOf(
     "salvar" to CampoVoz.SALVAR, "salva" to CampoVoz.SALVAR, "gravar" to CampoVoz.SALVAR,
     "parar de ouvir" to CampoVoz.PARAR, "desligar o microfone" to CampoVoz.PARAR,
     "desligar microfone" to CampoVoz.PARAR, "parar microfone" to CampoVoz.PARAR,
-    "limpar" to CampoVoz.LIMPAR, "apagar" to CampoVoz.LIMPAR
+    "limpar" to CampoVoz.LIMPAR, "apagar" to CampoVoz.LIMPAR,
+    "confirmar" to CampoVoz.CONFIRMAR, "confirma" to CampoVoz.CONFIRMAR, "confirmado" to CampoVoz.CONFIRMAR,
+    "pode salvar" to CampoVoz.CONFIRMAR, "pode gravar" to CampoVoz.CONFIRMAR, "esta certo" to CampoVoz.CONFIRMAR,
+    "corrigir" to CampoVoz.CORRIGIR, "cancelar" to CampoVoz.CORRIGIR, "cancela" to CampoVoz.CORRIGIR,
+    "voltar e editar" to CampoVoz.CORRIGIR, "esta errado" to CampoVoz.CORRIGIR,
+    "desfazer" to CampoVoz.DESFAZER, "desfaz" to CampoVoz.DESFAZER
 ).map { (frase, campo) -> frase.split(' ') to campo }
     .sortedByDescending { it.first.size } // "peso de entrada" antes de "peso" e de "entrada"
 
@@ -158,7 +170,7 @@ private fun lerExtenso(t: List<String>, inicio: Int, pararEmUnidadeSeguida: Bool
  * Lê um número a partir de [inicio]: dígitos ("422", "350,5", "4 2 2") ou por extenso
  * ("quatrocentos e vinte e dois", "quatro dois dois"). Devolve o texto e quantos tokens usou.
  */
-private fun lerNumero(t: List<String>, inicio: Int): Pair<String, Int>? {
+internal fun lerNumero(t: List<String>, inicio: Int): Pair<String, Int>? {
     var i = inicio
     if (i >= t.size) return null
     if (ehNumeroDigitado(t[i])) {
@@ -256,7 +268,7 @@ internal fun lerData(valor: List<String>, hoje: Long): String? {
 
 // ------------------------------------------------------------------ nomes da fazenda
 
-private fun normal(s: String) =
+internal fun normal(s: String) =
     semAcento(s.lowercase(Locale.forLanguageTag("pt-BR"))).trim().replace(Regex("\\s+"), " ")
 
 private fun distancia(a: String, b: String): Int {
@@ -309,7 +321,7 @@ private fun capitalizar(texto: String): String =
 
 // ------------------------------------------------------------------ a fala inteira
 
-private fun tokens(fala: String): List<String> =
+internal fun tokens(fala: String): List<String> =
     semAcento(fala.lowercase(Locale.forLanguageTag("pt-BR")))
         .replace(Regex("(\\d)\\s*kg"), "$1 kg")
         .split(Regex("[^a-z0-9,./]+"))
@@ -528,6 +540,10 @@ fun interpretarComandoVoz(fala: String, opcoes: OpcoesVoz = OpcoesVoz()): List<C
         }
     }
 
+    // "sim" / "não" sozinhos respondem a pergunta aberta (no meio da conversa não valem)
+    if (t.size <= 2 && t.firstOrNull() in setOf("sim", "isso", "certo")) return listOf(ComandoVoz.Confirmar)
+    if (t.size <= 2 && t.firstOrNull() == "nao") return listOf(ComandoVoz.Corrigir)
+
     var k = 0
     while (k < trechos.size) {
         val tr = trechos[k]
@@ -537,6 +553,9 @@ fun interpretarComandoVoz(fala: String, opcoes: OpcoesVoz = OpcoesVoz()): List<C
             CampoVoz.FEMEA -> { saida += ComandoVoz.Sexo(false); soltas(tr.valor) }
             CampoVoz.SALVAR -> { saida += ComandoVoz.Salvar; soltas(tr.valor) }
             CampoVoz.PARAR -> saida += ComandoVoz.Parar
+            CampoVoz.CONFIRMAR -> saida += ComandoVoz.Confirmar
+            CampoVoz.CORRIGIR -> saida += ComandoVoz.Corrigir
+            CampoVoz.DESFAZER -> saida += ComandoVoz.Desfazer
             CampoVoz.LIMPAR -> {
                 val proximo = trechos.getOrNull(k + 1)
                 val alvo = proximo?.campo
@@ -583,6 +602,9 @@ fun fraseDoComando(c: List<ComandoVoz>): String = c.filter { it !is ComandoVoz.E
         is ComandoVoz.Limpar -> "${it.campo.rotulo} apagado"
         ComandoVoz.Salvar -> "conferir e salvar"
         ComandoVoz.Parar -> "microfone desligado"
+        ComandoVoz.Confirmar -> "confirmado"
+        ComandoVoz.Corrigir -> "pode corrigir"
+        ComandoVoz.Desfazer -> "desfazer o último"
         is ComandoVoz.Erro -> ""
     }
 }

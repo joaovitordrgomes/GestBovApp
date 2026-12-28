@@ -500,9 +500,58 @@ fun AplicacaoManejoScreen(
         mapOf("manejo.lote" to 0, "manejo.produto" to 1, "manejo.leitura" to 2)
     }
 
+    // ------------------------------------------------------------------ comando por voz
+    // "brinco 422" lê o animal (a tela já fala o resultado), "desfazer" tira a última leitura,
+    // "finalizar" abre o envio com contagem e "cancelar" segura o envio.
+    fun soletrar(n: String) = n.toCharArray().joinToString(" ")
+    val voz = rememberVozDaTela(
+        acoes = AcoesVoz(
+            exemplo = "brinco 422",
+            brinco = { n ->
+                if (bloqueado) RespostaVoz.Erro("A aplicação já está sendo enviada.")
+                else if (!configCompleta) RespostaVoz.Erro("Escolha o produto e a dose antes de ler os animais.")
+                else { registrarLeitura(n); RespostaVoz.Ok(null) }
+            },
+            desfazer = {
+                val ultima = leituras.firstOrNull()
+                if (ultima == null || bloqueado) RespostaVoz.Erro("Não tem leitura para desfazer.")
+                else {
+                    leituras.remove(ultima)
+                    val b = acharAnimal(ultima.codigo)?.brinco ?: ultima.codigo
+                    RespostaVoz.Ok("Tirei o brinco ${soletrar(b)}")
+                }
+            },
+            finalizar = {
+                if (!podeFinalizar || produto == null || doseValor == null)
+                    RespostaVoz.Erro("Ainda não dá para finalizar. Leia pelo menos um animal.")
+                else {
+                    envioPendente = DadosAplicacao(
+                        item = produto,
+                        dosePorAnimal = doseValor,
+                        via = via,
+                        loteProduto = loteProduto.trim().ifEmpty { null }
+                    ) to encontrados.toList()
+                    RespostaVoz.Ok(null, "Enviando ${produto.nome} em ${encontrados.size}. Diga \"cancelar\" para segurar.")
+                }
+            },
+            confirmar = {
+                if (envioPendente != null) RespostaVoz.Ok("Pode deixar, vai enviar.")
+                else RespostaVoz.Erro("Não tem nada para confirmar agora.")
+            },
+            cancelar = {
+                if (envioPendente != null && !lote.aplicando && !lote.concluido) {
+                    envioPendente = null
+                    RespostaVoz.Ok("Envio cancelado. Pode continuar lendo.")
+                } else RespostaVoz.Ok()
+            }
+        ),
+        mostrar = { texto, erro -> aviso = AvisoManejo(texto, erro = erro) }
+    )
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
+        floatingActionButton = { BotaoVoz(voz) },
         topBar = {
             CabecalhoManejo(
                 titulo = "Manejo sanitário",

@@ -854,6 +854,33 @@ fun CadastroAnimaisScreen(
         )
     }
 
+    /** "Confirmar cadastro" da revisão (botão ou voz). */
+    fun confirmarCadastro() {
+        if (!podeSalvar) return
+        val continuar = acaoAposRevisao ?: false
+        confirmarRevisao = false
+        acaoAposRevisao = null
+        salvar(cadastrarOutro = continuar)
+    }
+
+    /** Desfaz o último cadastro desta sessão (botão ou voz, depois de confirmar). */
+    fun desfazerUltimo() {
+        val brincoAlvo = ultimoCadastroDesfazivel ?: return
+        desfazendoCadastro = true
+        onDesfazerCadastro(brincoAlvo) { erro ->
+            desfazendoCadastro = false
+            confirmarDesfazer = false
+            if (erro == null) {
+                ultimoCadastroDesfazivel = null
+                statusUltimoCadastro = null
+                cadastradosNaSessao = (cadastradosNaSessao - 1).coerceAtLeast(0)
+                aviso = Aviso("Cadastro do brinco $brincoAlvo desfeito.", erro = false)
+            } else {
+                aviso = Aviso("Não foi possível desfazer: $erro", erro = true)
+            }
+        }
+    }
+
     if (confirmarRevisao) {
         AlertDialogPadrao(
             onDismissRequest = { confirmarRevisao = false; acaoAposRevisao = null },
@@ -877,12 +904,7 @@ fun CadastroAnimaisScreen(
             confirmButton = {
                 TextButton(
                     enabled = podeSalvar,
-                    onClick = {
-                        val continuar = acaoAposRevisao ?: false
-                        confirmarRevisao = false
-                        acaoAposRevisao = null
-                        salvar(cadastrarOutro = continuar)
-                    }
+                    onClick = { confirmarCadastro() }
                 ) { Text("Confirmar cadastro", color = AccentText) }
             },
             dismissButton = {
@@ -901,22 +923,7 @@ fun CadastroAnimaisScreen(
             confirmButton = {
                 TextButton(
                     enabled = !desfazendoCadastro,
-                    onClick = {
-                        val brincoAlvo = ultimoCadastroDesfazivel ?: return@TextButton
-                        desfazendoCadastro = true
-                        onDesfazerCadastro(brincoAlvo) { erro ->
-                            desfazendoCadastro = false
-                            confirmarDesfazer = false
-                            if (erro == null) {
-                                ultimoCadastroDesfazivel = null
-                                statusUltimoCadastro = null
-                                cadastradosNaSessao = (cadastradosNaSessao - 1).coerceAtLeast(0)
-                                aviso = Aviso("Cadastro do brinco $brincoAlvo desfeito.", erro = false)
-                            } else {
-                                aviso = Aviso("Não foi possível desfazer: $erro", erro = true)
-                            }
-                        }
-                    }
+                    onClick = { desfazerUltimo() }
                 ) { Text(if (desfazendoCadastro) "Desfazendo…" else "Desfazer", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -1007,6 +1014,17 @@ fun CadastroAnimaisScreen(
     // e fala o problema. "Salvar" abre a revisão: nada grava sem conferir.
     val falaVoz = rememberFalaPesagem()
     val somVoz = rememberFeedbackLeitura()
+    /** O que a revisão mostra, para falar ao peão que está longe do celular. */
+    fun resumoParaConferir(): String = buildString {
+        append("Confira: brinco ").append(brinco.trim().toCharArray().joinToString(" "))
+        append(", ").append(if (sexo == Sexo.MACHO) "macho" else "fêmea")
+        if (categoria.isNotBlank()) append(", ").append(categoria)
+        if (raca.isNotBlank()) append(", ").append(raca)
+        if (peso.isNotBlank()) append(", ").append(peso).append(" quilos")
+        if (modoIdade && idadeMesesTexto.isNotBlank()) append(", ").append(idadeMesesTexto).append(" meses")
+        if (lote.isNotBlank()) append(", estágio ").append(lote)
+        append(". Diga confirmar ou corrigir.")
+    }
     val opcoesVoz = OpcoesVoz(
         estagios = lotes,
         pastos = pastosExistentes,
@@ -1023,6 +1041,8 @@ fun CadastroAnimaisScreen(
         val erros = mutableListOf<String>()
         comandos.filterIsInstance<ComandoVoz.Erro>().forEach { erros += it.mensagem }
         var sexoAgora = sexo
+        // pergunta que o app fala no lugar do "entendi" (conferir antes de salvar, desfazer)
+        var perguntaFalada: String? = null
         for (c in comandos) when (c) {
             is ComandoVoz.Brinco -> {
                 val n = c.numero.take(BRINCO_MAX_DIGITOS)
@@ -1092,8 +1112,26 @@ fun CadastroAnimaisScreen(
                 else -> erros += "Não dá para limpar ${c.campo.rotulo}."
             }
             ComandoVoz.Salvar ->
-                if (podeSalvar) { acaoAposRevisao = true; confirmarRevisao = true }
-                else erros += "Para salvar ainda falta: ${faltando.joinToString(", ")}."
+                if (podeSalvar) {
+                    acaoAposRevisao = true; confirmarRevisao = true
+                    perguntaFalada = resumoParaConferir()
+                } else erros += "Para salvar ainda falta: ${faltando.joinToString(", ")}."
+            ComandoVoz.Confirmar -> when {
+                confirmarRevisao && podeSalvar -> { confirmarCadastro(); perguntaFalada = "Salvo. Pode falar o próximo." }
+                confirmarRevisao -> erros += "Ainda falta: ${faltando.joinToString(", ")}."
+                confirmarDesfazer && !desfazendoCadastro -> { desfazerUltimo(); perguntaFalada = "Desfazendo." }
+                else -> erros += "Não tem nada para confirmar agora. Diga salvar primeiro."
+            }
+            ComandoVoz.Corrigir -> when {
+                confirmarRevisao -> { confirmarRevisao = false; acaoAposRevisao = null; perguntaFalada = "Pode corrigir." }
+                confirmarDesfazer -> { confirmarDesfazer = false; perguntaFalada = "Mantido." }
+                else -> Unit
+            }
+            ComandoVoz.Desfazer ->
+                if (ultimoCadastroDesfazivel != null) {
+                    confirmarDesfazer = true
+                    perguntaFalada = "Desfazer o cadastro do brinco ${ultimoCadastroDesfazivel.orEmpty().toCharArray().joinToString(" ")}? Diga confirmar ou cancelar."
+                } else erros += "Não tem cadastro para desfazer."
             ComandoVoz.Parar -> vozRef?.desligar()
             is ComandoVoz.Erro -> Unit
         }
@@ -1105,8 +1143,9 @@ fun CadastroAnimaisScreen(
             falar = erros.first()
         } else {
             somVoz.cadastrado()
-            aviso = Aviso("Entendi: $entendeu.", erro = false)
-            falar = entendeu
+            val pergunta = perguntaFalada
+            aviso = Aviso(pergunta ?: "Entendi: $entendeu.", erro = false)
+            falar = pergunta ?: entendeu
         }
         falaVoz.falar(falar)
         // não ouvir a própria voz do app

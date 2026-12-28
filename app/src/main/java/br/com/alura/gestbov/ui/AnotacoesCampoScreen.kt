@@ -215,9 +215,96 @@ fun AnotacoesCampoScreen(
         }
     }
 
+    // ------------------------------------------------------------------ comando por voz
+    // "brinco 422", "bicheira", "urgente", "observação pata traseira inchada", "salvar"
+    // (lê o resumo e espera "confirmar"). "Geral" muda para anotação da fazenda (cerca, água...).
+    var salvarPorVoz by remember { mutableStateOf(false) }
+    fun soletrar(n: String) = n.toCharArray().joinToString(" ")
+    val tiposFalados = mapOf(
+        "doente" to TipoAnotacao.DOENTE, "doenca" to TipoAnotacao.DOENTE,
+        "bicheira" to TipoAnotacao.BICHEIRA, "berne" to TipoAnotacao.BICHEIRA,
+        "machucado" to TipoAnotacao.MACHUCADO, "machucada" to TipoAnotacao.MACHUCADO,
+        "manqueira" to TipoAnotacao.MACHUCADO, "mancando" to TipoAnotacao.MACHUCADO,
+        "magro" to TipoAnotacao.MAGRO, "magra" to TipoAnotacao.MAGRO, "fraco" to TipoAnotacao.MAGRO,
+        "fraca" to TipoAnotacao.MAGRO,
+        "cerca" to TipoAnotacao.CERCA, "bebedouro" to TipoAnotacao.AGUA, "falta de agua" to TipoAnotacao.AGUA,
+        "agua" to TipoAnotacao.AGUA, "pasto" to TipoAnotacao.PASTO, "capim" to TipoAnotacao.PASTO,
+        "fogo" to TipoAnotacao.PASTO, "outro" to TipoAnotacao.OUTRO
+    )
+    // lê o estado na hora (vários comandos na mesma frase mudam tudo antes da recomposição)
+    fun resumoAnotacao(): String = listOfNotNull(
+        if (escopoCodigo == EscopoAnotacao.GERAL.name) "Anotação geral"
+        else (animalId?.let { id -> animais.firstOrNull { it.id == id }?.brinco } ?: brincoManual.trim().ifEmpty { null })
+            ?.let { "Brinco ${soletrar(it)}" } ?: "Sem animal",
+        tipoCodigo?.let { TipoAnotacao.deCodigo(it)?.rotulo },
+        "urgente".takeIf { urgente },
+        observacao.trim().ifEmpty { null }
+    ).joinToString(", ")
+    val voz = rememberVozDaTela(
+        acoes = AcoesVoz(
+            exemplo = "brinco 422 bicheira urgente",
+            palavras = tiposFalados.keys.toList() + listOf("urgente", "nao urgente", "geral", "fazenda"),
+            palavra = { p ->
+                when (p) {
+                    "urgente" -> { urgente = true; RespostaVoz.Ok("Urgente") }
+                    "nao urgente" -> { urgente = false; RespostaVoz.Ok("Sem urgência") }
+                    "geral", "fazenda" -> { mudarEscopo(EscopoAnotacao.GERAL); RespostaVoz.Ok("Anotação geral da fazenda") }
+                    else -> {
+                        val t = tiposFalados.getValue(p)
+                        val escopoAgora = EscopoAnotacao.values().firstOrNull { it.name == escopoCodigo }
+                        if (escopoAgora !in t.escopos) mudarEscopo(t.escopos.first())
+                        tipoCodigo = t.codigo
+                        RespostaVoz.Ok(t.rotulo)
+                    }
+                }
+            },
+            brinco = { n ->
+                val achado = animais.porCodigo(n)
+                escolherPorCodigo(n)
+                if (achado == null) RespostaVoz.Erro("O brinco ${soletrar(n)} não está cadastrado.")
+                else RespostaVoz.Ok("Brinco ${soletrar(achado.brinco)}")
+            },
+            observacao = { texto ->
+                observacao = listOf(observacao.trim(), texto).filter { it.isNotEmpty() }.joinToString("; ")
+                RespostaVoz.Ok("Anotado: $texto")
+            },
+            finalizar = {
+                if (escopoCodigo == EscopoAnotacao.ANIMAL.name && animalId == null && brincoManual.isBlank())
+                    RespostaVoz.Erro("Fale o brinco do animal antes de salvar.")
+                else {
+                    salvarPorVoz = true
+                    RespostaVoz.Ok("Confira: ${resumoAnotacao()}. Diga confirmar ou corrigir.")
+                }
+            },
+            confirmar = {
+                if (!salvarPorVoz) RespostaVoz.Erro("Diga salvar primeiro.")
+                else { salvarPorVoz = false; salvar(); RespostaVoz.Ok("Salvo. Pode falar a próxima.") }
+            },
+            cancelar = {
+                if (salvarPorVoz) { salvarPorVoz = false; RespostaVoz.Ok("Pode corrigir.") } else RespostaVoz.Ok()
+            },
+            desfazer = {
+                // antes de salvar: limpa o que foi falado
+                tipoCodigo = null; urgente = false; observacao = ""; animalId = null; brincoManual = ""
+                RespostaVoz.Ok("Limpei a anotação.")
+            }
+        ),
+        mostrar = { texto, erro -> aviso = AvisoAnotacao(texto, erro = erro) }
+    )
+    if (salvarPorVoz) {
+        AlertDialogPadrao(
+            onDismissRequest = { salvarPorVoz = false },
+            title = { Text("Salvar esta anotação?") },
+            text = { Text("${resumoAnotacao()}.\n\nDiga \"confirmar\" ou \"corrigir\".") },
+            confirmButton = { TextButton(onClick = { salvarPorVoz = false; salvar() }) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { salvarPorVoz = false }) { Text("Corrigir") } }
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
+        floatingActionButton = { BotaoVoz(voz) },
         topBar = {
             CabecalhoManejo(
                 titulo = "Anotações",

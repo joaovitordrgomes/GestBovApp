@@ -318,10 +318,93 @@ fun MoverVariosScreen(
         }
     }
 
+    // ------------------------------------------------------------------ comando por voz
+    // "brinco 422" põe na lista, "desfazer" tira a última leitura (ou desfaz a transferência no
+    // resultado), "finalizar" vai para o destino e, lá, pergunta antes de mover: "confirmar".
+    var moverPorVoz by remember { mutableStateOf(false) }
+    fun soletrar(n: String) = n.toCharArray().joinToString(" ")
+    val voz = rememberVozDaTela(
+        acoes = AcoesVoz(
+            exemplo = "brinco 422",
+            brinco = { n ->
+                if (etapa != EtapaMover.LEITURA && etapa != EtapaMover.DESTINO)
+                    RespostaVoz.Erro("Agora não dá para ler brinco.")
+                else { registrarLeitura(n); RespostaVoz.Ok(null) }
+            },
+            desfazer = {
+                when {
+                    etapa == EtapaMover.RESULTADO && !desfeito && (resultado?.anteriores?.isNotEmpty() == true) -> {
+                        confirmarDesfazer = true
+                        RespostaVoz.Ok("Desfazer a transferência? Diga confirmar ou cancelar.")
+                    }
+                    etapa == EtapaMover.LEITURA && codigos.isNotEmpty() -> {
+                        val ultimo = codigos.last()
+                        codigos = codigos.dropLast(1)
+                        ultima = null
+                        val b = acharAnimalPorCodigo(animais, ultimo)?.brinco ?: ultimo
+                        RespostaVoz.Ok("Tirei o brinco ${soletrar(b)}")
+                    }
+                    else -> RespostaVoz.Erro("Não tem nada para desfazer.")
+                }
+            },
+            finalizar = {
+                when (etapa) {
+                    EtapaMover.LEITURA ->
+                        if (selecao.animais.isEmpty()) RespostaVoz.Erro("A lista está vazia. Leia os brincos primeiro.")
+                        else { etapa = EtapaMover.DESTINO; RespostaVoz.Ok("Escolha o estágio ou o pasto de destino. Depois diga finalizar.") }
+                    EtapaMover.DESTINO -> {
+                        val n = selecao.paraMover(soConferidos).size
+                        if (destino.vazio) RespostaVoz.Erro("Escolha o estágio ou o pasto de destino.")
+                        else if (n == 0) RespostaVoz.Erro("Não tem animal para mover.")
+                        else { moverPorVoz = true; RespostaVoz.Ok("Mover $n animais? Diga confirmar ou cancelar.") }
+                    }
+                    else -> RespostaVoz.Erro("Agora não dá para finalizar.")
+                }
+            },
+            confirmar = {
+                when {
+                    moverPorVoz -> {
+                        moverPorVoz = false
+                        executar(selecao.paraMover(soConferidos))
+                        RespostaVoz.Ok("Movendo")
+                    }
+                    confirmarDesfazer -> { confirmarDesfazer = false; desfazer(); RespostaVoz.Ok("Desfazendo") }
+                    else -> RespostaVoz.Erro("Não tem nada para confirmar agora.")
+                }
+            },
+            cancelar = {
+                when {
+                    moverPorVoz -> { moverPorVoz = false; RespostaVoz.Ok("Cancelado.") }
+                    confirmarDesfazer -> { confirmarDesfazer = false; RespostaVoz.Ok("Cancelado.") }
+                    etapa == EtapaMover.DESTINO || etapa == EtapaMover.ORIGEM -> {
+                        etapa = EtapaMover.LEITURA; RespostaVoz.Ok("Voltei para a leitura.")
+                    }
+                    else -> RespostaVoz.Ok()
+                }
+            }
+        ),
+        mostrar = { texto, _ -> avisar(texto) }
+    )
+    if (moverPorVoz) {
+        val n = selecao.paraMover(soConferidos).size
+        AlertDialogPadrao(
+            onDismissRequest = { moverPorVoz = false },
+            title = { Text("Mover $n ${if (n == 1) "animal" else "animais"}?") },
+            text = { Text("Destino: ${destino.descricao()}. Diga \"confirmar\" ou \"cancelar\".") },
+            confirmButton = {
+                TextButton(onClick = { moverPorVoz = false; executar(selecao.paraMover(soConferidos)) }) { Text("Mover") }
+            },
+            dismissButton = { TextButton(onClick = { moverPorVoz = false }) { Text("Cancelar") } }
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (etapa == EtapaMover.LEITURA || etapa == EtapaMover.DESTINO || etapa == EtapaMover.RESULTADO) BotaoVoz(voz)
+        },
         topBar = {
             CabecalhoManejo(
                 titulo = "Mover animais",

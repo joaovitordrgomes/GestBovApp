@@ -694,9 +694,94 @@ fun PesagemScreen(
     val anotado = if (animal == null && mostrarAnotado) pesagens.firstOrNull() else null
     val animalAnotado = anotado?.let { p -> animais.firstOrNull { it.id == p.animalId } }
 
+    // ------------------------------------------------------------------ comando por voz
+    // Toca uma vez no microfone e ele fica ligado: "brinco 422", "peso 350", "pegar o peso",
+    // "desfazer", "finalizar" (pergunta antes: "confirmar" ou "cancelar"), e responde à
+    // confirmação do peso fora do padrão.
+    var finalizarPorVoz by remember { mutableStateOf(false) }
+    fun soletrar(n: String) = n.toCharArray().joinToString(" ")
+    val voz = rememberVozDaTela(
+        acoes = AcoesVoz(
+            exemplo = "brinco 422",
+            brinco = { n ->
+                if (ocupado) RespostaVoz.Erro("Espere terminar de salvar.")
+                else {
+                    selecionar(n)
+                    if (acharAnimal(n) == null) RespostaVoz.Erro("O brinco ${soletrar(n)} não está cadastrado.")
+                    else RespostaVoz.Ok("Brinco ${soletrar(n)}")
+                }
+            },
+            peso = { kg ->
+                if (ocupado) RespostaVoz.Erro("Espere terminar de salvar.")
+                else {
+                    pesoCapturado = kg; pesoManual = ""
+                    RespostaVoz.Ok("Peso ${textoKg(kg)} quilos")
+                }
+            },
+            pegarPeso = {
+                val v = vivo
+                when {
+                    ocupado -> RespostaVoz.Erro("Espere terminar de salvar.")
+                    v == null || v.kg < PESO_MINIMO_ANIMAL_KG -> RespostaVoz.Erro("A balança não está mandando o peso do animal.")
+                    else -> { pesoCapturado = v.kg; pesoManual = ""; RespostaVoz.Ok("Peguei ${textoKg(v.kg)} quilos") }
+                }
+            },
+            desfazer = {
+                val ultimo = pesagens.firstOrNull()
+                if (ultimo == null || ocupado) RespostaVoz.Erro("Não tem pesagem para desfazer.")
+                else {
+                    pesagens.remove(ultimo)
+                    RespostaVoz.Ok("Desfeito o brinco ${soletrar(ultimo.brinco)}")
+                }
+            },
+            finalizar = {
+                if (!temNaoSalvas || ocupado) RespostaVoz.Erro("Ainda não tem pesagem para salvar.")
+                else {
+                    finalizarPorVoz = true
+                    RespostaVoz.Ok("Finalizar e salvar $totalParaSalvar? Diga confirmar ou cancelar.")
+                }
+            },
+            confirmar = {
+                val pendente = confirmarVariacao
+                when {
+                    pendente != null -> {
+                        confirmarVariacao = null
+                        adicionarNaLista(pendente.first, pendente.second)
+                        RespostaVoz.Ok(null)
+                    }
+                    finalizarPorVoz -> { finalizarPorVoz = false; finalizar(); RespostaVoz.Ok("Salvando") }
+                    else -> RespostaVoz.Erro("Não tem nada para confirmar agora.")
+                }
+            },
+            cancelar = {
+                when {
+                    confirmarVariacao != null -> {
+                        confirmarVariacao = null; pesoCapturado = null; pesoManual = ""
+                        RespostaVoz.Ok("Peso descartado. Pese de novo.")
+                    }
+                    finalizarPorVoz -> { finalizarPorVoz = false; RespostaVoz.Ok("Continuando a pesagem.") }
+                    else -> RespostaVoz.Ok()
+                }
+            }
+        ),
+        mostrar = { texto, erro -> aviso = AvisoPesagem(texto, erro = erro) }
+    )
+    if (finalizarPorVoz) {
+        AlertDialogPadrao(
+            onDismissRequest = { finalizarPorVoz = false },
+            title = { Text("Finalizar e salvar?") },
+            text = { Text("$totalParaSalvar ${if (totalParaSalvar == 1) "pesagem" else "pesagens"}. Diga \"confirmar\" ou \"cancelar\".") },
+            confirmButton = {
+                TextButton(onClick = { finalizarPorVoz = false; finalizar() }) { Text("Finalizar e salvar") }
+            },
+            dismissButton = { TextButton(onClick = { finalizarPorVoz = false }) { Text("Continuar pesando") } }
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
+        floatingActionButton = { if (!escolhendoAgora) BotaoVoz(voz) },
         topBar = {
             Column(
                 Modifier

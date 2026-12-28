@@ -89,4 +89,17 @@ class ComandoVozTest {
         assertTrue(ouvir("nascimento 40 de março").single() is ComandoVoz.Erro)
         assertTrue(ouvir("entrada 15 de março de 2027").single() is ComandoVoz.Erro)
     }
+
+    // ------------------------------------------------ conferir antes de salvar
+    @Test fun confirmarECorrigir() {
+        assertEquals(listOf(ComandoVoz.Confirmar), ouvir("confirmar"))
+        assertEquals(listOf(ComandoVoz.Confirmar), ouvir("sim"))
+        assertEquals(listOf(ComandoVoz.Confirmar), ouvir("isso mesmo"))
+        assertEquals(listOf(ComandoVoz.Corrigir), ouvir("corrigir"))
+        assertEquals(listOf(ComandoVoz.Corrigir), ouvir("não"))
+        assertEquals(listOf(ComandoVoz.Desfazer), ouvir("desfazer"))
+    }
+
+    @Test fun simNoMeioDaFraseNaoConfirma() =
+        assertEquals(listOf(ComandoVoz.Brinco("422")), ouvir("sim brinco 422"))
 }

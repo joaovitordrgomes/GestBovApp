@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.alura.gestbov.bastao.BastaoBluetooth
+import br.com.alura.gestbov.data.acharAnimalPorCodigo
 import br.com.alura.gestbov.data.Animal
 import br.com.alura.gestbov.data.ConferenciaCurral
 import br.com.alura.gestbov.data.LeituraCurral
@@ -161,10 +162,60 @@ fun ConferenciaCurralScreen(
         lote?.let { conferirCurral(animais, it, codigos) }
     }
 
+    // ------------------------------------------------------------------ comando por voz
+    // Fala o nome do estágio para escolher, "brinco 422" para conferir, "desfazer" tira a última
+    // leitura e "finalizar" diz quantos faltam.
+    fun soletrar(n: String) = n.toCharArray().joinToString(" ")
+    val voz = rememberVozDaTela(
+        acoes = AcoesVoz(
+            exemplo = if (lote == null) "o nome do estágio" else "brinco 422",
+            palavras = nomesLotes,
+            palavra = { nome ->
+                if (lote == null) {
+                    lote = nome; codigos = emptyList(); brincoManual = ""
+                    RespostaVoz.Ok("Conferindo ${br.com.alura.gestbov.data.rotuloEstagio(nome, minuscula = true)}. Pode ler os brincos.")
+                } else RespostaVoz.Ok()
+            },
+            brinco = { n ->
+                if (lote == null) RespostaVoz.Erro("Escolha o estágio primeiro. Fale o nome dele.")
+                else { registrarLeitura(n); RespostaVoz.Ok(null) }
+            },
+            desfazer = {
+                if (codigos.isEmpty()) RespostaVoz.Erro("Não tem leitura para desfazer.")
+                else {
+                    val ultimo = codigos.last()
+                    codigos = codigos.dropLast(1)
+                    val b = acharAnimalPorCodigo(animais, ultimo)?.brinco ?: ultimo
+                    RespostaVoz.Ok("Tirei o brinco ${soletrar(b)}")
+                }
+            },
+            finalizar = {
+                val c = conferencia
+                if (c == null) RespostaVoz.Erro("Escolha o estágio primeiro.")
+                else if (c.faltam.isEmpty()) RespostaVoz.Ok("Conferência completa. ${c.leituras.size} lidos, não falta nenhum.")
+                else RespostaVoz.Ok(
+                    "Faltam ${c.faltam.size}.",
+                    mostrar = "Faltam ${c.faltam.size}: ${c.faltam.take(12).joinToString(", ")}${if (c.faltam.size > 12) "…" else ""}"
+                )
+            },
+            cancelar = {
+                if (lote != null && codigos.isEmpty()) { lote = null; RespostaVoz.Ok("Escolha outro estágio.") }
+                else RespostaVoz.Ok()
+            }
+        ),
+        mostrar = { texto, _ ->
+            escopo.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(texto)
+            }
+        }
+    )
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { BotaoVoz(voz) },
         topBar = {
             CabecalhoManejo(
                 titulo = "Conferência",

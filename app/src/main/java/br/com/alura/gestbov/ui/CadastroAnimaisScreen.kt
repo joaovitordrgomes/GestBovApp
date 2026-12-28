@@ -189,6 +189,8 @@ fun CadastroAnimaisScreen(
     onCadastrarProtocolo: (String, List<Pair<String, Double>>, (String?, String?) -> Unit) -> Unit = { _, _, r ->
         r(null, "Cadastro de protocolo indisponível.")
     },
+    /** Planos sanitários da fazenda. Vazio (ou a base não tem a função) = o campo não aparece. */
+    planosSanitarios: List<br.com.alura.gestbov.api.PlanoResumo> = emptyList(),
     modoDesenvolvedor: Boolean = false
 ) {
     val escopo = rememberCoroutineScope()
@@ -306,6 +308,8 @@ fun CadastroAnimaisScreen(
     var erroNovoFornecedor by remember { mutableStateOf<String?>(null) }
     var salvandoFornecedor by remember { mutableStateOf(false) }
     var protocolo by rememberSaveable { mutableStateOf(prefsCadastro.getString("ultimo_protocolo", "") ?: "") }
+    // plano sanitário (opcional): fica para os próximos animais desta sessão de cadastro
+    var plano by rememberSaveable { mutableStateOf("") }
     var dialogoProtocolo by rememberSaveable { mutableStateOf(false) }
     var novoProtocolo by rememberSaveable { mutableStateOf("") }
 
@@ -429,6 +433,7 @@ fun CadastroAnimaisScreen(
             pendencia == "Estágio" -> avancarPara(indiceManejo, focoLote)
             pendencia == "Origem" -> avancarPara(indiceManejo, focoOrigem)
             pendencia == "Peso de entrada" -> avancarPara(indiceManejo, focoOrigem)
+            pendencia.startsWith("Plano") -> avancarPara(indiceSanidade, focoProtocolo)
             pendencia.startsWith("Protocolo") -> avancarPara(indiceSanidade, focoProtocolo)
         }
     }
@@ -445,6 +450,8 @@ fun CadastroAnimaisScreen(
     }
     // o protocolo precisa ser um dos cadastrados (ou um novo cadastrado pelo link)
     val protocoloInvalido = protocolo.isNotBlank() && protocoloSelecionado == null
+    val planoSelecionado = planosSanitarios.firstOrNull { it.nome.equals(plano.trim(), ignoreCase = true) }
+    val planoInvalido = planosSanitarios.isNotEmpty() && plano.isNotBlank() && planoSelecionado == null
     val pesoInvalido = peso.isNotBlank() && peso.toPesoOrNull() == null
 
     // Balança (opcional): o peso de entrada já vem dela e acompanha o visor enquanto o peão não
@@ -507,7 +514,7 @@ fun CadastroAnimaisScreen(
             lote.isNotBlank() &&
             origem.isNotBlank() &&
             !faltaPesoDaCompra &&
-            protocolo.isNotBlank() && !protocoloInvalido
+            protocolo.isNotBlank() && !protocoloInvalido && !planoInvalido
     // o que ainda falta, para o aviso ao lado do botão (o botão desligado sozinho não explica nada)
     val faltando = buildList {
         if (brinco.isBlank()) add("Brinco")
@@ -520,6 +527,7 @@ fun CadastroAnimaisScreen(
         if (faltaPesoDaCompra) add("Peso de entrada")
         if (protocolo.isBlank()) add("Protocolo de entrada")
         else if (protocoloInvalido) add("Protocolo (escolha um da lista)")
+        if (planoInvalido) add("Plano sanitário (escolha um da lista)")
     }
 
     // tudo certo, menos o RFID (que o bastão pode estar prestes a trazer)
@@ -596,6 +604,7 @@ fun CadastroAnimaisScreen(
             protocoloEntrada = protocoloSelecionado ?: protocolo.trim(),
             fornecedorId = if (origem == "compra" && compra == null) fornecedorSelecionado?.id else null,
             compraId = compra?.id,
+            planoId = planoSelecionado?.id,
             // hoje = deixa a hora real; outra data = meia-noite daquele dia
             dataEntrada = if (dataEntradaTexto == hojeTexto) null else dataEntradaMillis
         )
@@ -894,6 +903,7 @@ fun CadastroAnimaisScreen(
                     Text("Estágio: $lote${if (pasto.isNotBlank()) " · Pasto: $pasto" else ""}")
                     Text("Nascimento: ${if (modoIdade) "$idadeMesesTexto meses" else dataNascimentoTexto}")
                     Text("Origem: $origem · Protocolo: $protocolo")
+                    planoSelecionado?.let { Text("Plano sanitário: ${it.nome}") }
                     if (peso.isNotBlank()) Text("Peso: $peso kg")
                     if (nome.isNotBlank()) Text("Nome: $nome")
                     if (faltando.isNotEmpty()) {
@@ -1023,6 +1033,7 @@ fun CadastroAnimaisScreen(
         if (peso.isNotBlank()) append(", ").append(peso).append(" quilos")
         if (modoIdade && idadeMesesTexto.isNotBlank()) append(", ").append(idadeMesesTexto).append(" meses")
         if (lote.isNotBlank()) append(", estágio ").append(lote)
+        planoSelecionado?.let { append(", plano sanitário ").append(it.nome) }
         append(". Diga confirmar ou corrigir.")
     }
     val opcoesVoz = OpcoesVoz(
@@ -1750,6 +1761,20 @@ fun CadastroAnimaisScreen(
                                     color = AccentText,
                                     textDecoration = TextDecoration.Underline
                                 )
+                                if (planosSanitarios.isNotEmpty()) {
+                                    SelecaoDropdown(
+                                        valor = plano,
+                                        onChange = { plano = it },
+                                        rotulo = "Plano sanitário",
+                                        opcoes = planosSanitarios.map { it.nome },
+                                        placeholder = "Opcional",
+                                        limparLabel = "Sem plano",
+                                        capitalizacao = KeyboardCapitalization.Sentences,
+                                        isError = planoInvalido,
+                                        ajuda = if (planoInvalido) "Escolha um plano da lista."
+                                        else "O calendário de vacinas e vermífugos do animal."
+                                    )
+                                }
                             }
                         }
                     }

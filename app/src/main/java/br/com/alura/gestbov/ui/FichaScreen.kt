@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.alura.gestbov.api.AplicacaoSanitaria
+import br.com.alura.gestbov.api.EtapaAgenda
 import br.com.alura.gestbov.api.ItemSanitario
 import br.com.alura.gestbov.api.paraDataApi
 import br.com.alura.gestbov.bastao.BastaoBluetooth
@@ -79,6 +80,7 @@ import br.com.alura.gestbov.data.sugereTratamento
 import br.com.alura.gestbov.data.tratadaEm
 import br.com.alura.gestbov.data.Evento
 import br.com.alura.gestbov.api.deDataParaMillis
+import br.com.alura.gestbov.api.doProduto
 import br.com.alura.gestbov.data.Sexo
 import br.com.alura.gestbov.data.TipoEvento
 import br.com.alura.gestbov.ui.theme.AccentIcon
@@ -150,12 +152,16 @@ fun FichaScreen(
     onForcarRecarga: (() -> Unit)? = null,
     eventosAnimal: List<Evento> = emptyList(),
     /** Anotações de campo deste animal (as mais recentes primeiro). */
-    anotacoes: List<AnotacaoCampo> = emptyList()
+    anotacoes: List<AnotacaoCampo> = emptyList(),
+    /** Plano sanitário do animal. null = a base não tem planos: o cartão não aparece. */
+    plano: PlanoNaFicha? = null
 ) {
     var editando by remember { mutableStateOf(false) }
     // campo em que a edição abre (null = topo)
     var campoFoco by remember { mutableStateOf<CampoAnimal?>(null) }
     var aplicando by rememberSaveable { mutableStateOf(false) }
+    // "Aplicar" de uma etapa do plano: a folha abre com o produto e a dose dela
+    var etapaParaAplicar by remember { mutableStateOf<EtapaAgenda?>(null) }
 
     LaunchedEffect(abrirAplicacaoAoEntrar) {
         if (abrirAplicacaoAoEntrar) {
@@ -324,6 +330,17 @@ fun FichaScreen(
             }
         }
 
+        if (plano != null) {
+            item(key = "plano") {
+                CardPlanoSanitario(
+                    plano = plano,
+                    naBase = animal.remotoId != null,
+                    onCarregarItens = onCarregarItens,
+                    onAplicarEtapa = { etapaParaAplicar = it; aplicando = true }
+                )
+            }
+        }
+
         item(key = "resumo") { CardResumo(animal, ficha) }
         item(key = "desempenho") { CardDesempenho(animal, ficha, eventosAnimal) }
 
@@ -359,8 +376,13 @@ fun FichaScreen(
         AplicarMedicamentoSheet(
             animal = animal,
             onCarregarItens = onCarregarItens,
-            onAplicar = onAplicar,
-            onDismiss = { aplicando = false },
+            onAplicar = { itemId, dose, data, obs, etapaId, resultado ->
+                if (etapaId != null && plano != null) plano.onAplicar(itemId, dose, data, obs, etapaId, resultado)
+                else onAplicar(itemId, dose, data, obs, resultado)
+            },
+            etapas = plano?.etapas.orEmpty(),
+            etapaInicial = etapaParaAplicar,
+            onDismiss = { aplicando = false; etapaParaAplicar = null },
             onAplicado = { aviso = "Aplicação registrada." }
         )
     }
@@ -889,9 +911,14 @@ private fun LinhaAplicacao(ap: AplicacaoSanitaria) {
 private fun AplicarMedicamentoSheet(
     animal: Animal,
     onCarregarItens: ((Result<List<ItemSanitario>>) -> Unit) -> Unit,
-    onAplicar: (String, Double, Long, String?, (String?) -> Unit) -> Unit,
+    /** (produto, dose, data, observação, etapa do plano que ela cumpre ou null, resultado) */
+    onAplicar: (String, Double, Long, String?, String?, (String?) -> Unit) -> Unit,
     onDismiss: () -> Unit,
-    onAplicado: () -> Unit
+    onAplicado: () -> Unit,
+    /** Etapas do plano sanitário deste animal. */
+    etapas: List<EtapaAgenda> = emptyList(),
+    /** Veio do "Aplicar" de uma etapa: abre com o produto e a dose dela. */
+    etapaInicial: EtapaAgenda? = null
 ) {
     var itens by remember { mutableStateOf<List<ItemSanitario>?>(null) } // null = carregando
     var erroItens by remember { mutableStateOf<String?>(null) }
@@ -902,6 +929,12 @@ private fun AplicarMedicamentoSheet(
     var observacao by rememberSaveable { mutableStateOf("") }
     var salvando by remember { mutableStateOf(false) }
     var erroEnvio by remember { mutableStateOf<String?>(null) }
+    // O produto escolhido também está no plano: esta aplicação conta como a dose de lá?
+    // null = ainda não respondeu. Trocar de produto volta a perguntar.
+    val etapaDoProduto = etapaInicial?.takeIf { it.itemId == item?.id } ?: etapas.doProduto(item?.id)
+    var contaNoPlano by remember(etapaDoProduto?.id) {
+        mutableStateOf<Boolean?>(if (etapaInicial != null && etapaDoProduto?.id == etapaInicial.id) true else null)
+    }
 
     LaunchedEffect(tentativa) {
         itens = null
@@ -918,7 +951,12 @@ private fun AplicarMedicamentoSheet(
     // Abre com o último produto aplicado e a dose dele (o peão só confere); data = hoje.
     LaunchedEffect(itens) {
         val lista = itens
-        if (item == null && !lista.isNullOrEmpty()) {
+        if (item == null && etapaInicial != null && !lista.isNullOrEmpty()) {
+            // sem o produto da etapa no estoque: não sugere outro no lugar
+            item = lista.firstOrNull { it.id == etapaInicial.itemId }
+            if (item != null) etapaInicial.dose?.let { doseTexto = it.doseTexto() }
+            else erroItens = "O produto desta etapa (${etapaInicial.itemNome ?: etapaInicial.nome}) não está mais no estoque."
+        } else if (item == null && !lista.isNullOrEmpty()) {
             lista.firstOrNull { it.id == UltimosUsados.produtoId }?.let { ultimo ->
                 item = ultimo
                 if (doseTexto.isBlank()) UltimosUsados.doseDoProduto(ultimo.id)?.let { doseTexto = it }
@@ -945,7 +983,8 @@ private fun AplicarMedicamentoSheet(
         else -> null
     }
     val podeAplicar = item != null && dose != null && data != null &&
-            erroDose == null && erroData == null && !salvando
+            erroDose == null && erroData == null && !salvando &&
+            (etapaDoProduto == null || contaNoPlano != null)
 
     ModalBottomSheet(
         onDismissRequest = { if (!salvando) onDismiss() },
@@ -1066,6 +1105,26 @@ private fun AplicarMedicamentoSheet(
                 minLines = 2
             )
 
+            etapaDoProduto?.let { etapa ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Conta como a dose do plano? *",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        etapa.nome + (etapa.proximaData?.let { ", marcada para ${it.dataBr()}" } ?: "") +
+                                ". Se contar, a próxima data é calculada a partir desta aplicação.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChipOpcao("Sim", selecionado = contaNoPlano == true, onClick = { contaNoPlano = true })
+                        ChipOpcao("Não, é à parte", selecionado = contaNoPlano == false, onClick = { contaNoPlano = false })
+                    }
+                }
+            }
+
             erroEnvio?.let {
                 Text(
                     it,
@@ -1081,7 +1140,10 @@ private fun AplicarMedicamentoSheet(
                     val dataAplicada = data ?: return@Button
                     salvando = true
                     erroEnvio = null
-                    onAplicar(i.id, doseAplicada, dataAplicada, observacao.trim().ifEmpty { null }) { erro ->
+                    onAplicar(
+                        i.id, doseAplicada, dataAplicada, observacao.trim().ifEmpty { null },
+                        etapaDoProduto?.id?.takeIf { contaNoPlano == true }
+                    ) { erro ->
                         salvando = false
                         if (erro == null) {
                             UltimosUsados.usouProduto(i.id, doseTexto)

@@ -59,6 +59,7 @@ import br.com.alura.gestbov.api.ProtocoloItemRequest
 import br.com.alura.gestbov.api.origemParaApi
 import br.com.alura.gestbov.api.PastoDto
 import br.com.alura.gestbov.api.UsuarioDto
+import br.com.alura.gestbov.api.detalheOriginal
 import br.com.alura.gestbov.api.garantirSucesso
 import br.com.alura.gestbov.api.FotoParaClassificarDto
 import br.com.alura.gestbov.api.FotosSemPosicaoResponse
@@ -208,6 +209,9 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
     /** Protocolos da base (id + nome): o cadastro do animal envia o id. */
     private var cacheProtocolos: List<ProtocoloRemoto>? by resolvedor::protocolos
 
+    /** Plano sanitário (calendário do animal). Some das telas enquanto a base não tiver a função. */
+    val planosSanitarios = PlanosSanitarios(app, api, viewModelScope) { _sessao.value?.fazendaId }
+
     private val sincronizadorRebanho = SincronizadorRebanho(
         db = db,
         api = api,
@@ -337,6 +341,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         val agora = System.currentTimeMillis()
         if (!forcar && agora - listasBuscadasEm < LISTAS_FRESCAS_MS) return
         listasBuscadasEm = agora
+        planosSanitarios.atualizarLista()
         viewModelScope.launch {
             runCatching { api.listarLotes() }.getOrNull()?.let { lista ->
                 cacheLotes = lista
@@ -1057,6 +1062,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 .apply()
             _carencias.value = emptyMap()
             _ficha.value = FichaSanitaria()
+            resolvedor.planos = null
+            planosSanitarios.apagar(fazendaId)
             _lote.value = EstadoLoteAplicacao()
             itensCache = emptyMap()
             cacheLotes = null
@@ -1312,7 +1319,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     observacoes = item.observacoes.orEmpty(),
                     dataNascimento = item.dataNascimento,
                     criadoEm = comuns.dataEntrada ?: System.currentTimeMillis(),
-                    compraId = comuns.compraId
+                    compraId = comuns.compraId,
+                    planoId = comuns.planoId
                 )
 
                 try {
@@ -2365,7 +2373,9 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         dose: Double,
         data: Long,
         observacao: String?,
-        onResultado: (String?) -> Unit
+        onResultado: (String?) -> Unit,
+        /** Etapa do plano sanitário que esta aplicação cumpre. null = avulsa. */
+        etapaId: String? = null
     ) {
         val remotoId = animal.remotoId
         if (remotoId == null) {
@@ -2376,7 +2386,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 api.criarAplicacao(
                     remotoId,
-                    CriarAplicacaoRequest(itemId, dose, data.paraDataApi(), observacao)
+                    CriarAplicacaoRequest(itemId, dose, data.paraDataApi(), observacao, etapaId)
                 ).garantirSucesso()
                 val produto = itensCache[itemId]
                 val (quando, comHora) = quandoDaAplicacao(data)
@@ -2396,10 +2406,15 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 onResultado(null)
                 itensBuscadosEm = 0L // o saldo do produto mudou
                 carregarFicha(animal, forcar = true) // histórico e carência novos
+                if (etapaId != null) planosSanitarios.carregar(animal) // próxima data nova
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                onResultado(e.mensagemDaApi() ?: "A base recusou a aplicação (erro ${e.code()}).")
+                onResultado(
+                    // as frases prontas do mensagemDaApi falam de compra e estágio, não de etapa
+                    if (etapaId != null) e.detalheOriginal()
+                    else e.mensagemDaApi() ?: "A base recusou a aplicação (erro ${e.code()})."
+                )
             } catch (_: Exception) {
                 onResultado("Sem conexão com a base. Confira no histórico do animal se a aplicação entrou antes de tentar de novo.")
             }
@@ -2717,6 +2732,30 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             }
             onResultado(null)
             sincronizar()
+        }
+    }
+
+    /**
+     * Troca ou tira o plano sanitário de um animal que ainda não subiu para a base (vai junto com o
+     * cadastro). Se a base tinha recusado o animal, tenta enviar de novo.
+     */
+    fun mudarPlanoNoCelular(animalId: Long, planoId: String?, onResultado: (String?) -> Unit) {
+        viewModelScope.launch {
+            val dao = db.animalDao()
+            val animal = dao.porId(animalId)
+            when {
+                animal == null -> onResultado("Animal não encontrado.")
+                animal.remotoId != null -> onResultado("Este animal acabou de subir para a base. Tente de novo.")
+                else -> {
+                    dao.atualizar(animal.copy(planoId = planoId))
+                    onResultado(null)
+                    if (animalId in _errosAnimais.value) {
+                        _errosAnimais.update { it - animalId }
+                        if (_errosAnimais.value.isEmpty()) _erroEnvio.value = null
+                        sincronizar()
+                    }
+                }
+            }
         }
     }
 

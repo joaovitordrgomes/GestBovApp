@@ -49,7 +49,12 @@ data class Animal(
      */
     val compraId: String? = null,
     /** Peso na chegada (cadastro). O peso atual muda a cada pesagem; este não. */
-    val pesoEntrada: Double? = null
+    val pesoEntrada: Double? = null,
+    /**
+     * Plano sanitário (id na base) escolhido no cadastro. Só serve até o animal subir: depois
+     * disso quem sabe o plano é a base (ver ui/PlanosSanitarios.kt).
+     */
+    val planoId: String? = null
 )
 
 @Entity(

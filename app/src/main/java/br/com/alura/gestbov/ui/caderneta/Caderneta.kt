@@ -68,9 +68,9 @@ import br.com.alura.gestbov.ui.theme.DarkGreen
 import br.com.alura.gestbov.ui.theme.ForestGreen
 import br.com.alura.gestbov.ui.theme.InfoBg
 import br.com.alura.gestbov.ui.theme.InfoText
+import br.com.alura.gestbov.ui.theme.Inter
 import br.com.alura.gestbov.ui.theme.ModoTema
 import br.com.alura.gestbov.ui.theme.Rubik
-import br.com.alura.gestbov.ui.theme.Inter
 import br.com.alura.gestbov.ui.theme.SuccessBg
 import br.com.alura.gestbov.ui.theme.SuccessText
 import br.com.alura.gestbov.ui.theme.Surface
@@ -132,7 +132,12 @@ fun Brinco(
     descricao: String? = null
 ) {
     val raioBaixo = 16
-    val forma = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = raioBaixo, bottomStartPercent = raioBaixo)
+    val forma = RoundedCornerShape(
+        topStartPercent = 50,
+        topEndPercent = 50,
+        bottomEndPercent = raioBaixo,
+        bottomStartPercent = raioBaixo
+    )
     val altura = largura * 1.17f
     val furo = maxOf(10.dp, largura * 0.15f)
     val tamanhoNumero = (largura.value * 0.38f)
@@ -158,14 +163,24 @@ fun Brinco(
                 val traco = 3.dp.toPx()
                 val tracejado = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
                 val contorno = forma.createOutline(size, layoutDirection, this)
-                drawOutline(contorno, color = texto, style = Stroke(width = traco, pathEffect = tracejado))
+                drawOutline(
+                    contorno,
+                    color = texto,
+                    style = Stroke(width = traco, pathEffect = tracejado)
+                )
                 drawCircle(
                     color = texto, radius = furo.toPx() / 2,
                     center = Offset(size.width / 2, largura.toPx() * 0.12f + furo.toPx() / 2),
                     style = Stroke(width = traco, pathEffect = tracejado)
                 )
             }
-            EstadoBrinco.Confira -> Box(base.background(WarningBg, forma).border(2.dp, WarningText, forma))
+
+            EstadoBrinco.Confira -> Box(
+                base
+                    .background(WarningBg, forma)
+                    .border(2.dp, WarningText, forma)
+            )
+
             else -> Box(base.background(CorBrinco, forma))
         }
         if (estado != EstadoBrinco.Esperando) {
@@ -179,8 +194,14 @@ fun Brinco(
         }
         Text(
             numero,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = altura * 0.15f),
-            style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.Bold, fontSize = spLimitado(tamanhoNumero, 1f)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = altura * 0.15f),
+            style = TextStyle(
+                fontFamily = Rubik,
+                fontWeight = FontWeight.Bold,
+                fontSize = spLimitado(tamanhoNumero, 1f)
+            ),
             color = texto,
             maxLines = 1
         )
@@ -195,7 +216,12 @@ fun Brinco(
                     .border(3.dp, Background, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Background, modifier = Modifier.size(selo * 0.55f))
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = Background,
+                    modifier = Modifier.size(selo * 0.55f)
+                )
             }
         }
     }
@@ -240,8 +266,10 @@ fun Riscos(
                 if (n == 5) {
                     drawLine(
                         color = if (inicio + 5 <= feitos) feito else falta,
-                        start = Offset(-t, size.height * 0.85f), end = Offset(size.width + t, size.height * 0.15f),
-                        strokeWidth = t, cap = StrokeCap.Round
+                        start = Offset(-t, size.height * 0.85f),
+                        end = Offset(size.width + t, size.height * 0.15f),
+                        strokeWidth = t,
+                        cap = StrokeCap.Round
                     )
                 }
             }
@@ -262,7 +290,12 @@ fun Rotulo(texto: String, modifier: Modifier = Modifier) {
     Text(
         texto.uppercase(),
         modifier = modifier,
-        style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp),
+        style = TextStyle(
+            fontFamily = Inter,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            letterSpacing = 1.sp
+        ),
         color = TextSecondary
     )
 }
@@ -298,11 +331,23 @@ fun LinhaCaderneta(
             Column(Modifier.weight(1f)) {
                 Text(
                     titulo,
-                    style = TextStyle(fontFamily = Inter, fontWeight = if (tituloForte) FontWeight.SemiBold else FontWeight.Medium, fontSize = 17.sp),
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = if (tituloForte) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 17.sp
+                    ),
                     color = TextPrimary
                 )
                 if (apoio != null) {
-                    Text(apoio, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp), color = TextSecondary)
+                    Text(
+                        apoio,
+                        style = TextStyle(
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp
+                        ),
+                        color = TextSecondary
+                    )
                 }
             }
             fim?.invoke(this)
@@ -324,7 +369,9 @@ fun BotaoPrincipal(
     Button(
         onClick = onClick,
         enabled = habilitado,
-        modifier = modifier.fillMaxWidth().heightIn(min = altura),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = altura),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = CorAcao, contentColor = CorSobreAcao),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp)
@@ -332,12 +379,20 @@ fun BotaoPrincipal(
         Text(
             texto,
             modifier = Modifier.weight(1f, fill = !comSeta),
-            style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 21.sp),
+            style = TextStyle(
+                fontFamily = Rubik,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 21.sp
+            ),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         if (comSeta) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(26.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
@@ -356,22 +411,44 @@ fun BotaoSecundario(
     OutlinedButton(
         onClick = onClick,
         enabled = habilitado,
-        modifier = modifier.fillMaxWidth().heightIn(min = altura),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = altura),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(2.dp, corBorda),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface, contentColor = TextPrimary)
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Surface,
+            contentColor = TextPrimary
+        )
     ) {
         if (icone != null) {
-            Icon(icone, contentDescription = null, tint = AccentIcon, modifier = Modifier.size(22.dp))
+            Icon(
+                icone,
+                contentDescription = null,
+                tint = AccentIcon,
+                modifier = Modifier.size(22.dp)
+            )
             Spacer(Modifier.width(10.dp))
         }
-        Text(texto, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 18.sp))
+        Text(
+            texto,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp
+            )
+        )
     }
 }
 
 /** Ação de texto (48 dp), para o que é raro. */
 @Composable
-fun BotaoTexto(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, cor: Color = AccentText) {
+fun BotaoTexto(
+    texto: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cor: Color = AccentText
+) {
     Box(
         modifier
             .fillMaxWidth()
@@ -379,7 +456,15 @@ fun BotaoTexto(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(texto, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = cor)
+        Text(
+            texto,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp
+            ),
+            color = cor
+        )
     }
 }
 
@@ -416,21 +501,45 @@ fun FaixaInferior(
         modifier
             .fillMaxWidth()
             .background(c.fundo, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .semantics { liveRegion = if (tipo == TipoAviso.Salvo || tipo == TipoAviso.Informacao) LiveRegionMode.Polite else LiveRegionMode.Assertive }
+            .semantics {
+                liveRegion =
+                    if (tipo == TipoAviso.Salvo || tipo == TipoAviso.Informacao) LiveRegionMode.Polite else LiveRegionMode.Assertive
+            }
             .then(if (comBarraDoSistema) Modifier.navigationBarsPadding() else Modifier)
-            .padding(start = Grade.margem, end = Grade.margem, top = 20.dp, bottom = if (comBarraDoSistema) 24.dp else 16.dp),
+            .padding(
+                start = Grade.margem,
+                end = Grade.margem,
+                top = 20.dp,
+                bottom = if (comBarraDoSistema) 24.dp else 16.dp
+            ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = if (texto == null) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(c.icone, contentDescription = null, tint = c.texto, modifier = Modifier.size(30.dp))
+        Row(
+            verticalAlignment = if (texto == null) Alignment.CenterVertically else Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                c.icone,
+                contentDescription = null,
+                tint = c.texto,
+                modifier = Modifier.size(30.dp)
+            )
             Column(Modifier.weight(1f)) {
                 Text(
                     titulo,
-                    style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.Bold, fontSize = if (tituloGrande) 24.sp else 20.sp),
+                    style = TextStyle(
+                        fontFamily = Rubik,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (tituloGrande) 24.sp else 20.sp
+                    ),
                     color = if (tituloGrande) c.texto else TextPrimary
                 )
                 if (texto != null) {
-                    Text(texto, style = TextStyle(fontFamily = Inter, fontSize = 16.sp, lineHeight = 21.sp), color = TextPrimary)
+                    Text(
+                        texto,
+                        style = TextStyle(fontFamily = Inter, fontSize = 16.sp, lineHeight = 21.sp),
+                        color = TextPrimary
+                    )
                 }
             }
             direita?.invoke()
@@ -451,7 +560,11 @@ fun AvisoNaPagina(tipo: TipoAviso, texto: String, modifier: Modifier = Modifier)
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(c.icone, contentDescription = null, tint = c.texto, modifier = Modifier.size(20.dp))
-        Text(texto, style = TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 20.sp), color = TextPrimary)
+        Text(
+            texto,
+            style = TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 20.sp),
+            color = TextPrimary
+        )
     }
 }
 
@@ -465,7 +578,11 @@ fun NumeroGrande(
     firme: Boolean = true,
     cor: Color = TextPrimary
 ) {
-    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Text(
             valor,
             style = TextStyle(
@@ -482,7 +599,11 @@ fun NumeroGrande(
             Text(
                 unidade,
                 modifier = Modifier.padding(bottom = (tamanho * 0.12f).dp),
-                style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.Medium, fontSize = 28.sp),
+                style = TextStyle(
+                    fontFamily = Rubik,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 28.sp
+                ),
                 color = TextSecondary
             )
         }
@@ -514,20 +635,36 @@ fun Escolhas(
     modifier: Modifier = Modifier,
     altura: Dp = 48.dp
 ) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         opcoes.forEach { op ->
             val sel = op == selecionada
             Box(
                 Modifier
                     .heightIn(min = altura)
                     .background(if (sel) SuccessBg else Surface, RoundedCornerShape(8.dp))
-                    .border(if (sel) 2.dp else 1.dp, if (sel) CorAcao else Border, RoundedCornerShape(8.dp))
+                    .border(
+                        if (sel) 2.dp else 1.dp,
+                        if (sel) CorAcao else Border,
+                        RoundedCornerShape(8.dp)
+                    )
                     .clickable { onEscolher(op) }
                     .semantics { contentDescription = if (sel) "$op, escolhido" else op }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(op, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = TextPrimary)
+                Text(
+                    op,
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp
+                    ),
+                    color = TextPrimary
+                )
             }
         }
     }
@@ -548,16 +685,35 @@ fun SecaoCaderneta(
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         HorizontalDivider(color = Border)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Text(
                 numero.toString(),
-                style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.Bold, fontSize = 22.sp),
+                style = TextStyle(
+                    fontFamily = Rubik,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp
+                ),
                 color = AccentText
             )
             Column(Modifier.weight(1f)) {
-                Text(titulo, style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
+                Text(
+                    titulo,
+                    style = TextStyle(
+                        fontFamily = Rubik,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 19.sp
+                    ),
+                    color = TextPrimary
+                )
                 if (subtitulo.isNotBlank()) {
-                    Text(subtitulo, style = TextStyle(fontFamily = Inter, fontSize = 14.sp), color = TextSecondary)
+                    Text(
+                        subtitulo,
+                        style = TextStyle(fontFamily = Inter, fontSize = 14.sp),
+                        color = TextSecondary
+                    )
                 }
             }
             acao?.invoke()
@@ -582,13 +738,39 @@ fun CabecalhoPagina(
                 .semantics { contentDescription = "Voltar" },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(22.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = null,
+                tint = TextPrimary,
+                modifier = Modifier.size(22.dp)
+            )
             Spacer(Modifier.width(6.dp))
-            Text("Voltar", style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 15.sp), color = TextPrimary)
+            Text(
+                "Voltar",
+                style = TextStyle(
+                    fontFamily = Rubik,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                ),
+                color = TextPrimary
+            )
         }
-        Text(titulo, style = TextStyle(fontFamily = Rubik, fontWeight = FontWeight.SemiBold, fontSize = 28.sp), color = TextPrimary)
+        Text(
+            titulo,
+            style = TextStyle(
+                fontFamily = Rubik,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 28.sp
+            ),
+            color = TextPrimary
+        )
         if (!subtitulo.isNullOrBlank()) {
-            Text(subtitulo, modifier = Modifier.padding(top = 2.dp), style = TextStyle(fontFamily = Inter, fontSize = 15.sp), color = TextSecondary)
+            Text(
+                subtitulo,
+                modifier = Modifier.padding(top = 2.dp),
+                style = TextStyle(fontFamily = Inter, fontSize = 15.sp),
+                color = TextSecondary
+            )
         }
         Spacer(Modifier.height(12.dp))
         Regua()

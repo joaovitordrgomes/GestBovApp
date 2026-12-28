@@ -111,7 +111,9 @@ data class CriarAnimalRequest(
      * Compra do site (dez/2026). Com ela a base tira a origem, o fornecedor e o custo da
      * compra: nesse caso o app não manda origem nem valor de compra.
      */
-    @SerializedName("compra_id") val compraId: String? = null
+    @SerializedName("compra_id") val compraId: String? = null,
+    /** Plano sanitário: a base copia o calendário dele para o animal. Só vai se foi escolhido. */
+    @SerializedName("plano_id") val planoId: String? = null
 )
 
 /** PATCH /animais/{id} — null = não mexe naquele campo. */
@@ -220,7 +222,9 @@ data class CriarAplicacaoRequest(
     @SerializedName("item_id") val itemId: String,
     val dose: Double,
     val data: String,            // yyyy-MM-dd
-    val observacao: String? = null
+    val observacao: String? = null,
+    /** Etapa do plano sanitário que esta aplicação cumpre. null = avulsa: o plano não muda. */
+    @SerializedName("etapa_id") val etapaId: String? = null
 )
 
 // ============================================================ movimentações

@@ -1,63 +1,37 @@
 package br.com.alura.gestbov
 
-import br.com.alura.gestbov.ui.visivelComTeclado
-
-import br.com.alura.gestbov.ui.AlertDialogPadrao
-import br.com.alura.gestbov.ui.BotaoAjuda
-import br.com.alura.gestbov.ui.TopicoAjuda
-import br.com.alura.gestbov.ui.DestinoTour
-import br.com.alura.gestbov.ui.EstadoTour
-import br.com.alura.gestbov.ui.LocalTour
-import br.com.alura.gestbov.ui.TourGuiado
-import br.com.alura.gestbov.ui.TourPrimeiroUsoPrefs
-import br.com.alura.gestbov.ui.observarToquesTour
-
-import br.com.alura.gestbov.api.UsuarioDto
-
 import android.os.Bundle
-import br.com.alura.gestbov.data.Animal
-import br.com.alura.gestbov.data.Evento
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.slideOutHorizontally
-import br.com.alura.gestbov.ui.LeituraAbreFicha
-import br.com.alura.gestbov.ui.LocalTelaAtiva
-import androidx.compose.runtime.CompositionLocalProvider
-import br.com.alura.gestbov.ui.calcularResumoDia
-import br.com.alura.gestbov.ui.compartilharNoWhatsApp
-import br.com.alura.gestbov.ui.textoWhatsApp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
-import br.com.alura.gestbov.ui.AparenciaDialog
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.ui.platform.LocalDensity
-import br.com.alura.gestbov.ui.FaixaConexao
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,10 +63,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,9 +74,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -112,44 +85,56 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import br.com.alura.gestbov.data.Sexo
-import br.com.alura.gestbov.data.TipoEvento
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.alura.gestbov.api.UsuarioDto
+import br.com.alura.gestbov.ui.AlertDialogPadrao
+import br.com.alura.gestbov.ui.AlertasScreen
 import br.com.alura.gestbov.ui.AnimaisScreen
+import br.com.alura.gestbov.ui.AnotacoesCampoScreen
+import br.com.alura.gestbov.ui.AparenciaDialog
 import br.com.alura.gestbov.ui.AplicacaoManejoScreen
+import br.com.alura.gestbov.ui.BotaoAjuda
 import br.com.alura.gestbov.ui.CadastroAnimaisScreen
-import br.com.alura.gestbov.ui.FichaSanitaria
-import br.com.alura.gestbov.ui.FichaScreen
 import br.com.alura.gestbov.ui.CentralCampoScreen
 import br.com.alura.gestbov.ui.ConferenciaCurralScreen
-import br.com.alura.gestbov.ui.MoverVariosScreen
-import br.com.alura.gestbov.ui.AnotacoesCampoScreen
-import br.com.alura.gestbov.ui.AlertasScreen
-import br.com.alura.gestbov.ui.assinatura
-import br.com.alura.gestbov.ui.montarAlertas
-import br.com.alura.gestbov.ui.semDispensados
-import br.com.alura.gestbov.ui.soOsQueAindaExistem
-import br.com.alura.gestbov.ui.quePedemAtencao
-import br.com.alura.gestbov.ui.temCritico
+import br.com.alura.gestbov.ui.DestinoTour
+import br.com.alura.gestbov.ui.EstadoTour
+import br.com.alura.gestbov.ui.FaixaConexao
+import br.com.alura.gestbov.ui.FichaSanitaria
+import br.com.alura.gestbov.ui.FichaScreen
 import br.com.alura.gestbov.ui.GestBovViewModel
 import br.com.alura.gestbov.ui.HistoricoScreen
+import br.com.alura.gestbov.ui.LeituraAbreFicha
+import br.com.alura.gestbov.ui.LocalTelaAtiva
+import br.com.alura.gestbov.ui.LocalTour
+import br.com.alura.gestbov.ui.MoverVariosScreen
 import br.com.alura.gestbov.ui.PesagemScreen
-import br.com.alura.gestbov.ui.calcularResumo
+import br.com.alura.gestbov.ui.TopicoAjuda
+import br.com.alura.gestbov.ui.TourGuiado
+import br.com.alura.gestbov.ui.TourPrimeiroUsoPrefs
+import br.com.alura.gestbov.ui.assinatura
+import br.com.alura.gestbov.ui.compartilharNoWhatsApp
+import br.com.alura.gestbov.ui.montarAlertas
+import br.com.alura.gestbov.ui.observarToquesTour
+import br.com.alura.gestbov.ui.quePedemAtencao
+import br.com.alura.gestbov.ui.semDispensados
+import br.com.alura.gestbov.ui.soOsQueAindaExistem
+import br.com.alura.gestbov.ui.temCritico
+import br.com.alura.gestbov.ui.textoWhatsApp
 import br.com.alura.gestbov.ui.theme.AccentIcon
 import br.com.alura.gestbov.ui.theme.AccentText
-import br.com.alura.gestbov.ui.theme.OnBrand
-import br.com.alura.gestbov.ui.theme.SurfaceSoft
-import br.com.alura.gestbov.ui.theme.logoFiltro
 import br.com.alura.gestbov.ui.theme.Background
 import br.com.alura.gestbov.ui.theme.Border
-import br.com.alura.gestbov.ui.theme.DarkGreen
 import br.com.alura.gestbov.ui.theme.GestBovTheme
-import br.com.alura.gestbov.ui.theme.LightGreen
+import br.com.alura.gestbov.ui.theme.OnBrand
 import br.com.alura.gestbov.ui.theme.PrimaryGreen
 import br.com.alura.gestbov.ui.theme.Surface
+import br.com.alura.gestbov.ui.theme.SurfaceSoft
 import br.com.alura.gestbov.ui.theme.TextPrimary
 import br.com.alura.gestbov.ui.theme.TextSecondary
-import android.util.Log
+import br.com.alura.gestbov.ui.theme.logoFiltro
+import br.com.alura.gestbov.ui.visivelComTeclado
+import kotlinx.coroutines.delay
 
 private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOGRAFAR, CLASSIFICAR_FOTOS, VINCULAR }
 
@@ -272,7 +257,10 @@ class MainActivity : ComponentActivity() {
                 // O resumo das operações fica persistido no aparelho, não apenas em rememberSaveable.
                 // Assim os cards continuam disponíveis depois de encerrar e abrir o aplicativo.
                 val prefsOperacoes = remember(ctx) {
-                    ctx.getSharedPreferences("gestbov_operacoes_ativas", android.content.Context.MODE_PRIVATE)
+                    ctx.getSharedPreferences(
+                        "gestbov_operacoes_ativas",
+                        android.content.Context.MODE_PRIVATE
+                    )
                 }
                 var quantidadePesagemAtiva by rememberSaveable {
                     mutableStateOf(prefsOperacoes.getInt("pesagem_quantidade", 0))
@@ -287,8 +275,20 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(prefsOperacoes.getString("manejo_detalhe", "").orEmpty())
                 }
                 val operacoesAtivas = buildList {
-                    if (quantidadePesagemAtiva > 0) add(OperacaoAtiva("Pesagem", detalhePesagemAtiva, quantidadePesagemAtiva))
-                    if (quantidadeManejoAtiva > 0) add(OperacaoAtiva("Manejo sanitário", detalheManejoAtiva, quantidadeManejoAtiva))
+                    if (quantidadePesagemAtiva > 0) add(
+                        OperacaoAtiva(
+                            "Pesagem",
+                            detalhePesagemAtiva,
+                            quantidadePesagemAtiva
+                        )
+                    )
+                    if (quantidadeManejoAtiva > 0) add(
+                        OperacaoAtiva(
+                            "Manejo sanitário",
+                            detalheManejoAtiva,
+                            quantidadeManejoAtiva
+                        )
+                    )
                 }
                 // RFID lido na lista que não existia: o cadastro abre já com ele
                 var rfidNovo by rememberSaveable { mutableStateOf<String?>(null) }
@@ -296,10 +296,13 @@ class MainActivity : ComponentActivity() {
                 var codigoParaTela by rememberSaveable { mutableStateOf<String?>(null) }
                 // para onde o voltar do cadastro leva (a tela que pediu o cadastro)
                 var origemCadastro by rememberSaveable { mutableStateOf(Tela.ANIMAIS) }
+
                 // "Cadastrar" de um aviso de brinco não cadastrado: volta para a mesma tela depois
                 fun cadastrarVindoDe(origem: Tela): ((String) -> Unit)? =
                     if (sessao?.usuario != null && br.com.alura.gestbov.ui.perfilTelas(sessao?.usuario?.cargo).cadastrar) {
-                        { codigo -> rfidNovo = codigo; origemCadastro = origem; tela = Tela.CADASTRO }
+                        { codigo ->
+                            rfidNovo = codigo; origemCadastro = origem; tela = Tela.CADASTRO
+                        }
                     } else null
                 // Atalho do ícone: espera o login (o cargo decide se a tela pode abrir)
                 LaunchedEffect(atalhoPendente, sessao?.usuario?.id) {
@@ -313,6 +316,7 @@ class MainActivity : ComponentActivity() {
                             origemCadastro = Tela.INICIAL
                             tela = Tela.CADASTRO
                         }
+
                         "anotacao" -> if (perfil.anotacoes) tela = Tela.ANOTACOES
                     }
                     atalhoPendente = null
@@ -332,7 +336,11 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     if (uri != null) {
                         viewModel.restaurarBackup(uri) { mensagem ->
-                            android.widget.Toast.makeText(ctx, mensagem, android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(
+                                ctx,
+                                mensagem,
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
@@ -386,8 +394,17 @@ class MainActivity : ComponentActivity() {
                 val estadoBastaoAlerta by viewModel.bastao.estado.collectAsStateWithLifecycle()
                 val estadoBalancaAlerta by viewModel.balanca.estado.collectAsStateWithLifecycle()
                 val alertasTodos = remember(
-                    animais, carencias, errosAnimais, pendentesAnimais, pendentesAplicacoes,
-                    pendentesPesagens, online, erroEnvio, estadoBastaoAlerta, estadoBalancaAlerta, eventos
+                    animais,
+                    carencias,
+                    errosAnimais,
+                    pendentesAnimais,
+                    pendentesAplicacoes,
+                    pendentesPesagens,
+                    online,
+                    erroEnvio,
+                    estadoBastaoAlerta,
+                    estadoBalancaAlerta,
+                    eventos
                 ) {
                     montarAlertas(
                         animais, carencias, errosAnimais,
@@ -401,17 +418,25 @@ class MainActivity : ComponentActivity() {
                 // Alertas que o peão dispensou (X ou arrastando): ficam guardados no celular, por fazenda.
                 // O selo do sino e a tela de Alertas usam só os que continuam visíveis.
                 val prefsAlertas = remember(ctx) {
-                    ctx.getSharedPreferences("gestbov_alertas", android.content.Context.MODE_PRIVATE)
+                    ctx.getSharedPreferences(
+                        "gestbov_alertas",
+                        android.content.Context.MODE_PRIVATE
+                    )
                 }
                 val chaveDispensados = "dispensados_" + (usuario?.fazenda?.id ?: "sem_fazenda")
                 var dispensados by remember(chaveDispensados) {
-                    mutableStateOf(prefsAlertas.getStringSet(chaveDispensados, emptySet())?.toSet().orEmpty())
+                    mutableStateOf(
+                        prefsAlertas.getStringSet(chaveDispensados, emptySet())?.toSet().orEmpty()
+                    )
                 }
+
                 fun guardarDispensados(novo: Set<String>) {
                     dispensados = novo
                     prefsAlertas.edit().putStringSet(chaveDispensados, HashSet(novo)).apply()
                 }
-                val alertas = remember(alertasTodos, dispensados) { alertasTodos.semDispensados(dispensados) }
+
+                val alertas =
+                    remember(alertasTodos, dispensados) { alertasTodos.semDispensados(dispensados) }
                 val ocultosAlertas = alertasTodos.size - alertas.size
                 // Quando o problema some, o alerta dispensado é esquecido (se voltar, aparece de novo).
                 // Só depois de uma sincronização desta sessão: antes disso as carências e o resto ainda
@@ -432,7 +457,8 @@ class MainActivity : ComponentActivity() {
                 // O usuário pode fechar o aviso. Ele só volta se algo mudar (conexão, contagem
                 // ou o motivo do erro); um erro que não some não fica na tela para sempre.
                 var faixaFechada by rememberSaveable { mutableStateOf<String?>(null) }
-                val chaveFaixa = "$online|$pendentesAnimais|$pendentesAplicacoes|$pendentesPesagens|$pendentesTransferencias|$pendentesEdicoes|${pendentesFotos > 0}|$erroEnvio"
+                val chaveFaixa =
+                    "$online|$pendentesAnimais|$pendentesAplicacoes|$pendentesPesagens|$pendentesTransferencias|$pendentesEdicoes|${pendentesFotos > 0}|$erroEnvio"
                 val mostrarFaixa = usuario != null && pronto && splashMinimoConcluido &&
                         (!online || pendentes > 0 || pendentesFotos > 0) && !tecladoAberto && faixaFechada != chaveFaixa && !tourAberto
 
@@ -444,8 +470,13 @@ class MainActivity : ComponentActivity() {
                     Tela.HISTORICO -> br.com.alura.gestbov.ui.AbaNavegacao.HISTORICO
                     else -> null
                 }
-                val mostrarBarra = usuario != null && pronto && splashMinimoConcluido && abaAtual != null && !tecladoAberto
-                val abas = usuario?.let { br.com.alura.gestbov.ui.abasDoPerfil(br.com.alura.gestbov.ui.perfilTelas(it.cargo)) }.orEmpty()
+                val mostrarBarra =
+                    usuario != null && pronto && splashMinimoConcluido && abaAtual != null && !tecladoAberto
+                val abas = usuario?.let {
+                    br.com.alura.gestbov.ui.abasDoPerfil(
+                        br.com.alura.gestbov.ui.perfilTelas(it.cargo)
+                    )
+                }.orEmpty()
 
                 CompositionLocalProvider(LocalTour provides estadoTour) {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -457,7 +488,9 @@ class MainActivity : ComponentActivity() {
                                 .observarToquesTour(estadoTour)
                                 // a faixa já ocupa a área dos botões do sistema: a tela não repete esse espaço
                                 .then(
-                                    if (mostrarFaixa || mostrarBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                                    if (mostrarFaixa || mostrarBarra) Modifier.consumeWindowInsets(
+                                        WindowInsets.navigationBars
+                                    )
                                     else Modifier
                                 )
                         ) {
@@ -501,18 +534,23 @@ class MainActivity : ComponentActivity() {
                                         when (telaAlvo) {
                                             Tela.INICIAL -> {
                                                 // voltar aqui fecha o app: com coisa só no celular, avisa antes
-                                                BackHandler(enabled = pendentes > 0) { confirmarFecharApp = true }
+                                                BackHandler(enabled = pendentes > 0) {
+                                                    confirmarFecharApp = true
+                                                }
                                                 // avisos (bastão/balança) bloqueados no Android: pergunta uma vez
                                                 if (!tourAberto) br.com.alura.gestbov.ui.PedirNotificacoes()
                                                 TelaInicialScreen(
-                                                    nomeUsuario = (usuario.name?.trim()?.takeIf { it.isNotEmpty() }
+                                                    nomeUsuario = (usuario.name?.trim()
+                                                        ?.takeIf { it.isNotEmpty() }
                                                         ?: usuario.email.substringBefore('@'))
                                                         .substringBefore(' '),
                                                     resumo = resumoRebanho,
                                                     onAbrirAnimais = { tela = Tela.ANIMAIS },
                                                     onAbrirManejo = { tela = Tela.MANEJO },
                                                     onAbrirPesagem = { tela = Tela.PESAGEM },
-                                                    onAbrirConferencia = { tela = Tela.CONFERENCIA },
+                                                    onAbrirConferencia = {
+                                                        tela = Tela.CONFERENCIA
+                                                    },
                                                     onAbrirMover = { tela = Tela.MOVER },
                                                     onAbrirAnotacoes = { tela = Tela.ANOTACOES },
                                                     onAbrirHistorico = { tela = Tela.HISTORICO },
@@ -541,43 +579,71 @@ class MainActivity : ComponentActivity() {
                                                                 fichaId = animal.id
                                                                 origemFicha = Tela.INICIAL
                                                                 // manejo de um animal só = a aplicação da ficha
-                                                                fichaAbrirAplicacao = acao == br.com.alura.gestbov.ui.AcaoAnimalLido.MANEJO
+                                                                fichaAbrirAplicacao =
+                                                                    acao == br.com.alura.gestbov.ui.AcaoAnimalLido.MANEJO
                                                                 tela = Tela.FICHA
                                                             }
+
                                                             br.com.alura.gestbov.ui.AcaoAnimalLido.PESAR -> {
-                                                                codigoParaTela = codigo; tela = Tela.PESAGEM
+                                                                codigoParaTela = codigo; tela =
+                                                                    Tela.PESAGEM
                                                             }
+
                                                             br.com.alura.gestbov.ui.AcaoAnimalLido.MOVER -> {
-                                                                codigoParaTela = codigo; tela = Tela.MOVER
+                                                                codigoParaTela = codigo; tela =
+                                                                    Tela.MOVER
                                                             }
+
                                                             br.com.alura.gestbov.ui.AcaoAnimalLido.ANOTACAO -> {
-                                                                codigoParaTela = codigo; tela = Tela.ANOTACOES
+                                                                codigoParaTela = codigo; tela =
+                                                                    Tela.ANOTACOES
                                                             }
                                                         }
                                                     },
-                                                    onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.INICIAL; tela = Tela.CADASTRO },
-                                                    onCadastrar = { rfidNovo = null; origemCadastro = Tela.INICIAL; tela = Tela.CADASTRO },
-                                                    onVincularRfid = { codigoParaTela = it; tela = Tela.VINCULAR },
-                                                    onAbrirVincular = { codigoParaTela = null; tela = Tela.VINCULAR },
+                                                    onCadastrarComRfid = {
+                                                        rfidNovo = it; origemCadastro =
+                                                        Tela.INICIAL; tela = Tela.CADASTRO
+                                                    },
+                                                    onCadastrar = {
+                                                        rfidNovo = null; origemCadastro =
+                                                        Tela.INICIAL; tela = Tela.CADASTRO
+                                                    },
+                                                    onVincularRfid = {
+                                                        codigoParaTela = it; tela = Tela.VINCULAR
+                                                    },
+                                                    onAbrirVincular = {
+                                                        codigoParaTela = null; tela = Tela.VINCULAR
+                                                    },
                                                     onAbrirAparencia = { aparenciaAberta = true },
                                                     resumoDia = resumoDia,
                                                     operacoesAtivas = operacoesAtivas,
-                                                    perfil = br.com.alura.gestbov.ui.perfilTelas(usuario.cargo),
+                                                    perfil = br.com.alura.gestbov.ui.perfilTelas(
+                                                        usuario.cargo
+                                                    ),
                                                     carencias = carencias,
                                                     ultimaPesagem = ultimaPesagem,
                                                     eventos = eventos,
                                                     errosAnimais = errosAnimais,
                                                     anotacoesDe = viewModel::anotacoesDoAnimal,
-                                                    fotografadosHoje = br.com.alura.gestbov.data.inicioDeHoje().let { hoje -> animais.count { (ultimaFotoRebanho["${it.fazendaId}|${it.id}"] ?: 0L) >= hoje } },
+                                                    fotografadosHoje = br.com.alura.gestbov.data.inicioDeHoje()
+                                                        .let { hoje ->
+                                                            animais.count {
+                                                                (ultimaFotoRebanho["${it.fazendaId}|${it.id}"]
+                                                                    ?: 0L) >= hoje
+                                                            }
+                                                        },
                                                     onAbrirFotografar = { tela = Tela.FOTOGRAFAR },
                                                     modoDesenvolvedor = usuario.ehDev(),
-                                                    onAbrirClassificarFotos = { tela = Tela.CLASSIFICAR_FOTOS },
+                                                    onAbrirClassificarFotos = {
+                                                        tela = Tela.CLASSIFICAR_FOTOS
+                                                    },
                                                     onCompartilharResumo = {
                                                         compartilharNoWhatsApp(
                                                             ctx,
                                                             resumoDia.textoWhatsApp(
                                                                 fazenda = usuario.fazenda?.nome,
-                                                                usuario = usuario.name?.trim()?.takeIf { it.isNotEmpty() }
+                                                                usuario = usuario.name?.trim()
+                                                                    ?.takeIf { it.isNotEmpty() }
                                                                     ?: usuario.email
                                                             )
                                                         )
@@ -586,25 +652,43 @@ class MainActivity : ComponentActivity() {
                                                 if (aparenciaAberta) {
                                                     AparenciaDialog(
                                                         onFechar = { aparenciaAberta = false },
-                                                        loginValidoAte = sessao?.let { br.com.alura.gestbov.data.validadeDoLogin(it) },
-                                                        podeVerComoCampo = br.com.alura.gestbov.ui.perfilDoCargo(usuario.cargo) == br.com.alura.gestbov.ui.PerfilTelas.COMPLETO,
+                                                        loginValidoAte = sessao?.let {
+                                                            br.com.alura.gestbov.data.validadeDoLogin(
+                                                                it
+                                                            )
+                                                        },
+                                                        podeVerComoCampo = br.com.alura.gestbov.ui.perfilDoCargo(
+                                                            usuario.cargo
+                                                        ) == br.com.alura.gestbov.ui.PerfilTelas.COMPLETO,
                                                         bastao = viewModel.bastao,
                                                         balanca = viewModel.balanca,
-                                                        onAbrirEquipamentos = { aparenciaAberta = false; tela = Tela.CENTRAL },
+                                                        onAbrirEquipamentos = {
+                                                            aparenciaAberta = false; tela =
+                                                            Tela.CENTRAL
+                                                        },
                                                         onRestaurarBackup = {
                                                             aparenciaAberta = false
-                                                            escolherBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                                                            escolherBackup.launch(
+                                                                arrayOf(
+                                                                    "application/json",
+                                                                    "application/octet-stream",
+                                                                    "text/plain"
+                                                                )
+                                                            )
                                                         },
                                                         onSair = {
                                                             aparenciaAberta = false
                                                             // Mantém a proteção contra perder registros que ainda estão só no aparelho.
-                                                            if (pendentes > 0 || !viewModel.logout()) confirmarSaida = true
+                                                            if (pendentes > 0 || !viewModel.logout()) confirmarSaida =
+                                                                true
                                                         }
                                                     )
                                                 }
                                                 if (confirmarFecharApp) {
                                                     AlertDialogPadrao(
-                                                        onDismissRequest = { confirmarFecharApp = false },
+                                                        onDismissRequest = {
+                                                            confirmarFecharApp = false
+                                                        },
                                                         title = { Text("Fechar com dados não enviados?") },
                                                         text = {
                                                             Text(
@@ -620,10 +704,20 @@ class MainActivity : ComponentActivity() {
                                                                 TextButton(onClick = {
                                                                     confirmarFecharApp = false
                                                                     viewModel.sincronizar()
-                                                                }) { Text("Enviar agora", color = AccentText) }
+                                                                }) {
+                                                                    Text(
+                                                                        "Enviar agora",
+                                                                        color = AccentText
+                                                                    )
+                                                                }
                                                             } else {
-                                                                TextButton(onClick = { confirmarFecharApp = false }) {
-                                                                    Text("Continuar no app", color = AccentText)
+                                                                TextButton(onClick = {
+                                                                    confirmarFecharApp = false
+                                                                }) {
+                                                                    Text(
+                                                                        "Continuar no app",
+                                                                        color = AccentText
+                                                                    )
                                                                 }
                                                             }
                                                         },
@@ -631,27 +725,44 @@ class MainActivity : ComponentActivity() {
                                                             TextButton(onClick = {
                                                                 confirmarFecharApp = false
                                                                 this@MainActivity.finish()
-                                                            }) { Text("Fechar mesmo assim", color = TextSecondary) }
+                                                            }) {
+                                                                Text(
+                                                                    "Fechar mesmo assim",
+                                                                    color = TextSecondary
+                                                                )
+                                                            }
                                                         }
                                                     )
                                                 }
                                                 if (confirmarSaida) {
                                                     AlertDialogPadrao(
-                                                        onDismissRequest = { confirmarSaida = false },
+                                                        onDismissRequest = {
+                                                            confirmarSaida = false
+                                                        },
                                                         title = { Text("Dados ainda não enviados") },
                                                         text = {
-                                                            Text(br.com.alura.gestbov.ui.textoSairDaConta(pendentes, fotosNoCelular))
+                                                            Text(
+                                                                br.com.alura.gestbov.ui.textoSairDaConta(
+                                                                    pendentes,
+                                                                    fotosNoCelular
+                                                                )
+                                                            )
                                                         },
                                                         confirmButton = {
                                                             TextButton(onClick = {
                                                                 confirmarSaida = false
                                                                 viewModel.logout(confirmado = true)
                                                             }) {
-                                                                Text("Sair e apagar", color = MaterialTheme.colorScheme.error)
+                                                                Text(
+                                                                    "Sair e apagar",
+                                                                    color = MaterialTheme.colorScheme.error
+                                                                )
                                                             }
                                                         },
                                                         dismissButton = {
-                                                            TextButton(onClick = { confirmarSaida = false }) {
+                                                            TextButton(onClick = {
+                                                                confirmarSaida = false
+                                                            }) {
                                                                 Text("Continuar no app")
                                                             }
                                                         }
@@ -664,7 +775,9 @@ class MainActivity : ComponentActivity() {
                                                 val itensDesatualizados by viewModel.itensDesatualizados.collectAsStateWithLifecycle()
                                                 // Não sai no meio do envio (a aplicação segue no ViewModel, mas
                                                 // o resultado precisa ser visto)
-                                                BackHandler { if (!lote.aplicando) tela = Tela.INICIAL }
+                                                BackHandler {
+                                                    if (!lote.aplicando) tela = Tela.INICIAL
+                                                }
                                                 // Ao abrir: puxa o rebanho (pula se sincronizou há menos de 2 min)
                                                 LaunchedEffect(Unit) { viewModel.sincronizarSeDesatualizado() }
                                                 AplicacaoManejoScreen(
@@ -716,7 +829,9 @@ class MainActivity : ComponentActivity() {
                                                     bastao = viewModel.bastao,
                                                     balanca = viewModel.balanca,
                                                     codigoInicial = codigoParaTela,
-                                                    onCodigoInicialUsado = { codigoParaTela = null },
+                                                    onCodigoInicialUsado = {
+                                                        codigoParaTela = null
+                                                    },
                                                     onCadastrarComRfid = cadastrarVindoDe(Tela.PESAGEM),
                                                     onRegistrar = viewModel::registrarPesagem,
                                                     onVoltar = { tela = Tela.INICIAL },
@@ -726,12 +841,22 @@ class MainActivity : ComponentActivity() {
                                                         quantidadePesagemAtiva = quantidade
                                                         detalhePesagemAtiva = detalhe
                                                         prefsOperacoes.edit()
-                                                            .putInt("pesagem_quantidade", quantidade)
+                                                            .putInt(
+                                                                "pesagem_quantidade",
+                                                                quantidade
+                                                            )
                                                             .putString("pesagem_detalhe", detalhe)
                                                             .apply()
                                                     },
-                                                    modoDesenvolvedor = usuario?.cargo?.trim()?.equals("dev", ignoreCase = true) == true ||
-                                                            usuario?.cargo?.trim()?.equals("desenvolvedor", ignoreCase = true) == true
+                                                    modoDesenvolvedor = usuario?.cargo?.trim()
+                                                        ?.equals(
+                                                            "dev",
+                                                            ignoreCase = true
+                                                        ) == true ||
+                                                            usuario?.cargo?.trim()?.equals(
+                                                                "desenvolvedor",
+                                                                ignoreCase = true
+                                                            ) == true
                                                 )
                                             }
 
@@ -747,12 +872,16 @@ class MainActivity : ComponentActivity() {
                                                     onMoverParaLote = { animal, lote, aoTerminar ->
                                                         viewModel.moverVarios(
                                                             listOf(animal),
-                                                            br.com.alura.gestbov.data.DestinoMover(lote = lote, pasto = null),
+                                                            br.com.alura.gestbov.data.DestinoMover(
+                                                                lote = lote,
+                                                                pasto = null
+                                                            ),
                                                             { _, _ -> }
                                                         ) { r -> aoTerminar(r.falhas.firstOrNull()?.motivo) }
                                                     },
                                                     fazenda = usuario.fazenda?.nome,
-                                                    usuario = usuario.name?.trim()?.takeIf { it.isNotEmpty() }
+                                                    usuario = usuario.name?.trim()
+                                                        ?.takeIf { it.isNotEmpty() }
                                                         ?: usuario.email,
                                                     onVoltar = { tela = Tela.INICIAL }
                                                 )
@@ -769,10 +898,19 @@ class MainActivity : ComponentActivity() {
                                                     bastao = viewModel.bastao,
                                                     online = online,
                                                     onMover = { lista, destino, aoAndar, aoTerminar ->
-                                                        viewModel.moverVarios(lista, destino, aoAndar, aoTerminar)
+                                                        viewModel.moverVarios(
+                                                            lista,
+                                                            destino,
+                                                            aoAndar,
+                                                            aoTerminar
+                                                        )
                                                     },
                                                     onDesfazer = { anteriores, aoAndar, aoTerminar ->
-                                                        viewModel.desfazerTransferencia(anteriores, aoAndar, aoTerminar)
+                                                        viewModel.desfazerTransferencia(
+                                                            anteriores,
+                                                            aoAndar,
+                                                            aoTerminar
+                                                        )
                                                     },
                                                     onVoltar = { tela = Tela.INICIAL },
                                                     codigoInicial = codigoParaTela,
@@ -791,14 +929,27 @@ class MainActivity : ComponentActivity() {
                                                     online = online,
                                                     bastao = viewModel.bastao,
                                                     onRegistrar = { escopo, animal, tipo, urgente, texto, aoTerminar ->
-                                                        viewModel.registrarAnotacao(escopo, animal, tipo, urgente, texto, aoTerminar)
+                                                        viewModel.registrarAnotacao(
+                                                            escopo,
+                                                            animal,
+                                                            tipo,
+                                                            urgente,
+                                                            texto,
+                                                            aoTerminar
+                                                        )
                                                     },
                                                     codigoInicial = codigoParaTela,
-                                                    onCodigoInicialUsado = { codigoParaTela = null },
+                                                    onCodigoInicialUsado = {
+                                                        codigoParaTela = null
+                                                    },
                                                     onCadastrarComRfid = cadastrarVindoDe(Tela.ANOTACOES),
                                                     onExcluirPendente = viewModel::excluirAnotacaoPendente,
                                                     onTentarDeNovo = viewModel::tentarAnotacaoDeNovo,
-                                                    onEnviar = { aoTerminar -> viewModel.enviarAnotacoes(aoTerminar) },
+                                                    onEnviar = { aoTerminar ->
+                                                        viewModel.enviarAnotacoes(
+                                                            aoTerminar
+                                                        )
+                                                    },
                                                     onVoltar = { tela = Tela.INICIAL },
                                                     eventos = eventos,
                                                     // atalho opcional: abre a ficha já na folha de aplicação
@@ -831,7 +982,11 @@ class MainActivity : ComponentActivity() {
                                                     bastao = viewModel.bastao,
                                                     // animal sem chip: rota associar-rfid (peão pode); troca/offline: edição da ficha
                                                     onVincular = { animal, rfid, aoTerminar ->
-                                                        viewModel.vincularRfid(animal, rfid, aoTerminar)
+                                                        viewModel.vincularRfid(
+                                                            animal,
+                                                            rfid,
+                                                            aoTerminar
+                                                        )
                                                     },
                                                     onVoltar = { tela = Tela.INICIAL },
                                                     rfidInicial = codigoParaTela,
@@ -872,7 +1027,11 @@ class MainActivity : ComponentActivity() {
                                                     pendentesAplicacoes = pendentesAplicacoes,
                                                     pendentesPesagens = pendentesPesagens,
                                                     online = online,
-                                                    onDispensar = { alerta -> guardarDispensados(dispensados + alerta.assinatura()) },
+                                                    onDispensar = { alerta ->
+                                                        guardarDispensados(
+                                                            dispensados + alerta.assinatura()
+                                                        )
+                                                    },
                                                     onMostrarOcultos = { guardarDispensados(emptySet()) },
                                                     onSincronizar = viewModel::sincronizar,
                                                     onAbrirFicha = { animal ->
@@ -897,7 +1056,10 @@ class MainActivity : ComponentActivity() {
                                                         fichaAbrirAplicacao = false
                                                         tela = Tela.FICHA
                                                     },
-                                                    onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.ANIMAIS; tela = Tela.CADASTRO }
+                                                    onCadastrarComRfid = {
+                                                        rfidNovo = it; origemCadastro =
+                                                        Tela.ANIMAIS; tela = Tela.CADASTRO
+                                                    }
                                                 )
                                                 val carregandoHistorico by viewModel.carregandoHistorico.collectAsStateWithLifecycle()
                                                 HistoricoScreen(
@@ -914,10 +1076,15 @@ class MainActivity : ComponentActivity() {
                                                 LaunchedEffect(Unit) { viewModel.sincronizarSeDesatualizado() }
                                                 // ultimaPesagem (filtro "sem pesagem recente") já vem pronta do ViewModel
                                                 AnimaisScreen(
-                                                    podeCadastrar = br.com.alura.gestbov.ui.perfilTelas(usuario.cargo).cadastrar,
+                                                    podeCadastrar = br.com.alura.gestbov.ui.perfilTelas(
+                                                        usuario.cargo
+                                                    ).cadastrar,
                                                     animais = animais,
                                                     onVoltar = { tela = Tela.INICIAL },
-                                                    onCadastrar = { rfidNovo = null; origemCadastro = Tela.ANIMAIS; tela = Tela.CADASTRO },
+                                                    onCadastrar = {
+                                                        rfidNovo = null; origemCadastro =
+                                                        Tela.ANIMAIS; tela = Tela.CADASTRO
+                                                    },
                                                     onAbrirFicha = {
                                                         fichaId = it.id
                                                         origemFicha = Tela.ANIMAIS
@@ -933,8 +1100,13 @@ class MainActivity : ComponentActivity() {
                                                     carregando = enviando,
                                                     nomeFazenda = usuario.fazenda?.nome,
                                                     bastao = viewModel.bastao,
-                                                    onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.ANIMAIS; tela = Tela.CADASTRO },
-                                                    onVincularRfid = { codigoParaTela = it; tela = Tela.VINCULAR },
+                                                    onCadastrarComRfid = {
+                                                        rfidNovo = it; origemCadastro =
+                                                        Tela.ANIMAIS; tela = Tela.CADASTRO
+                                                    },
+                                                    onVincularRfid = {
+                                                        codigoParaTela = it; tela = Tela.VINCULAR
+                                                    },
                                                     carencias = carencias,
                                                     ultimaPesagem = ultimaPesagem,
                                                     errosEnvio = errosAnimais,
@@ -943,14 +1115,20 @@ class MainActivity : ComponentActivity() {
 
                                             Tela.FICHA -> {
                                                 BackHandler { tela = origemFicha }
-                                                val animal = animais.firstOrNull { it.id == fichaId }
+                                                val animal =
+                                                    animais.firstOrNull { it.id == fichaId }
                                                 if (animal == null) {
                                                     // excluído ou removido na sincronia: volta para a lista
                                                     // (lista vazia = ainda carregando do Room; espera)
                                                     LaunchedEffect(animais) {
-                                                        if (animais.isNotEmpty()) tela = Tela.ANIMAIS
+                                                        if (animais.isNotEmpty()) tela =
+                                                            Tela.ANIMAIS
                                                     }
-                                                    Box(Modifier.fillMaxSize().background(Background))
+                                                    Box(
+                                                        Modifier
+                                                            .fillMaxSize()
+                                                            .background(Background)
+                                                    )
                                                 } else {
                                                     val anotacoesDoAnimal by remember(animal.id) {
                                                         viewModel.anotacoesDoAnimal(animal.id)
@@ -958,36 +1136,78 @@ class MainActivity : ComponentActivity() {
                                                     FichaScreen(
                                                         animal = animal,
                                                         ficha = ficha.takeIf { it.animalId == animal.id }
-                                                            ?: FichaSanitaria(animalId = animal.id, carregando = true),
+                                                            ?: FichaSanitaria(
+                                                                animalId = animal.id,
+                                                                carregando = true
+                                                            ),
                                                         animais = animais,
                                                         lotesExistentes = nomesLotes,
                                                         pastosExistentes = nomesPastos,
                                                         onVoltar = { tela = origemFicha },
                                                         abrirAplicacaoAoEntrar = fichaAbrirAplicacao,
-                                                        onAplicacaoAberta = { fichaAbrirAplicacao = false },
-                                                        onRecarregar = { viewModel.carregarFicha(animal) },
-                                                        onForcarRecarga = { viewModel.carregarFicha(animal, forcar = true) },
+                                                        onAplicacaoAberta = {
+                                                            fichaAbrirAplicacao = false
+                                                        },
+                                                        onRecarregar = {
+                                                            viewModel.carregarFicha(
+                                                                animal
+                                                            )
+                                                        },
+                                                        onForcarRecarga = {
+                                                            viewModel.carregarFicha(
+                                                                animal,
+                                                                forcar = true
+                                                            )
+                                                        },
                                                         onSalvarEdicao = viewModel::salvarEdicao,
                                                         onExcluir = viewModel::excluirAnimal,
                                                         podeExcluir = usuario.podeExcluirAnimais(),
-                                                        podeEditar = br.com.alura.gestbov.ui.perfilTelas(usuario.cargo).editarFicha,
+                                                        podeEditar = br.com.alura.gestbov.ui.perfilTelas(
+                                                            usuario.cargo
+                                                        ).editarFicha,
                                                         fornecedores = fornecedores,
                                                         onCadastrarFornecedor = viewModel::cadastrarFornecedor,
                                                         erroEnvio = errosAnimais[animal.id],
                                                         onCarregarItens = viewModel::carregarItensSanitarios,
                                                         onAplicar = { itemId, dose, data, obs, resultado ->
-                                                            viewModel.aplicarMedicamento(animal, itemId, dose, data, obs, resultado)
+                                                            viewModel.aplicarMedicamento(
+                                                                animal,
+                                                                itemId,
+                                                                dose,
+                                                                data,
+                                                                obs,
+                                                                resultado
+                                                            )
                                                         },
                                                         onAbrirOutro = { fichaId = it.id },
-                                                        onCadastrarComRfid = { rfidNovo = it; origemCadastro = Tela.FICHA; tela = Tela.CADASTRO },
+                                                        onCadastrarComRfid = {
+                                                            rfidNovo = it; origemCadastro =
+                                                            Tela.FICHA; tela = Tela.CADASTRO
+                                                        },
                                                         bastao = viewModel.bastao,
                                                         corrigirAoEntrar = fichaCorrigir,
-                                                        onCorrecaoAberta = { fichaCorrigir = false },
+                                                        onCorrecaoAberta = {
+                                                            fichaCorrigir = false
+                                                        },
                                                         protocolosExistentes = listasCadastro.protocolos,
-                                                        onEnviarSemProtocolo = { viewModel.enviarSemProtocolo(animal.id) },
-                                                        eventosAnimal = eventos.filter { it.brinco.equals(animal.brinco, ignoreCase = true) }
+                                                        onEnviarSemProtocolo = {
+                                                            viewModel.enviarSemProtocolo(
+                                                                animal.id
+                                                            )
+                                                        },
+                                                        eventosAnimal = eventos.filter {
+                                                            it.brinco.equals(
+                                                                animal.brinco,
+                                                                ignoreCase = true
+                                                            )
+                                                        }
                                                             .sortedByDescending { it.dataHora },
-                                                        anotacoes = anotacoesDoAnimal
+                                                        anotacoes = anotacoesDoAnimal,
+                                                        plano = br.com.alura.gestbov.ui.planoNaFicha(
+                                                            viewModel,
+                                                            animal,
+                                                            usuario.cargo
+                                                        )
                                                     )
                                                 }
                                             }
@@ -1005,30 +1225,45 @@ class MainActivity : ComponentActivity() {
                                                     avisoProtocolos = listasCadastro.erroProtocolos,
                                                     onCarregarItensSanitarios = viewModel::carregarItensSanitarios,
                                                     onCadastrarProtocolo = viewModel::cadastrarProtocolo,
+                                                    planosSanitarios = viewModel.planosSanitarios.estado
+                                                        .collectAsStateWithLifecycle().value.planos,
                                                     onVoltar = { tela = origemCadastro },
                                                     podeDesfazerEnviado = usuario.podeExcluirAnimais(),
                                                     compras = compras,
                                                     comprasAtualizadas = comprasAtualizadas,
                                                     comprasNoCelular = remember(animais) {
                                                         animais.filter { it.remotoId == null && it.compraId != null }
-                                                            .groupingBy { it.compraId!! }.eachCount()
+                                                            .groupingBy { it.compraId!! }
+                                                            .eachCount()
                                                     },
                                                     pesosChegadaPorCompra = remember(animais) {
                                                         animais.mapNotNull { a ->
-                                                            val c = a.compraId ?: return@mapNotNull null
-                                                            val p = a.pesoEntrada ?: return@mapNotNull null
+                                                            val c =
+                                                                a.compraId ?: return@mapNotNull null
+                                                            val p = a.pesoEntrada
+                                                                ?: return@mapNotNull null
                                                             c to p
                                                         }.groupBy({ it.first }, { it.second })
                                                     },
                                                     compraDoBrinco = remember(animais) {
-                                                        animais.mapNotNull { a -> a.compraId?.let { a.brinco.trim().lowercase() to it } }.toMap()
+                                                        animais.mapNotNull { a ->
+                                                            a.compraId?.let {
+                                                                a.brinco.trim().lowercase() to it
+                                                            }
+                                                        }.toMap()
                                                     },
                                                     comprasNoAparelho = remember(animais) {
-                                                        animais.mapNotNull { it.compraId }.groupingBy { it }.eachCount()
+                                                        animais.mapNotNull { it.compraId }
+                                                            .groupingBy { it }.eachCount()
                                                     },
                                                     onAtualizarCompras = viewModel::atualizarCompras,
                                                     onAbrirFichaDoBrinco = { brinco ->
-                                                        animais.firstOrNull { it.brinco.trim().equals(brinco.trim(), ignoreCase = true) }?.let {
+                                                        animais.firstOrNull {
+                                                            it.brinco.trim().equals(
+                                                                brinco.trim(),
+                                                                ignoreCase = true
+                                                            )
+                                                        }?.let {
                                                             fichaId = it.id
                                                             origemFicha = Tela.ANIMAIS
                                                             fichaAbrirAplicacao = false
@@ -1045,11 +1280,20 @@ class MainActivity : ComponentActivity() {
                                                     rfidInicial = rfidNovo,
                                                     fornecedores = fornecedores,
                                                     onCadastrarFornecedor = viewModel::cadastrarFornecedor,
-                                                    modoDesenvolvedor = usuario?.cargo?.trim()?.equals("dev", ignoreCase = true) == true ||
-                                                            usuario?.cargo?.trim()?.equals("desenvolvedor", ignoreCase = true) == true
+                                                    modoDesenvolvedor = usuario?.cargo?.trim()
+                                                        ?.equals(
+                                                            "dev",
+                                                            ignoreCase = true
+                                                        ) == true ||
+                                                            usuario?.cargo?.trim()?.equals(
+                                                                "desenvolvedor",
+                                                                ignoreCase = true
+                                                            ) == true
                                                 )
                                             }
-                                        } } } // when, CompositionLocalProvider, AnimatedContent
+                                        }
+                                    }
+                                } // when, CompositionLocalProvider, AnimatedContent
                             }
                             // Botão "?" em todas as telas (só depois do login, fora do teclado)
                             // (dá para tirar arrastando até a lixeira; Configurações traz de volta. No tour ele
@@ -1070,7 +1314,9 @@ class MainActivity : ComponentActivity() {
                                 TourGuiado(
                                     onIrPara = { destino ->
                                         val alvo = destino.paraTela()
-                                        if (alvo == Tela.CADASTRO) { rfidNovo = null; origemCadastro = Tela.ANIMAIS }
+                                        if (alvo == Tela.CADASTRO) {
+                                            rfidNovo = null; origemCadastro = Tela.ANIMAIS
+                                        }
                                         tela = alvo
                                     },
                                     onConcluir = {
@@ -1083,7 +1329,9 @@ class MainActivity : ComponentActivity() {
                         } // Box
                         if (mostrarFaixa) {
                             FaixaConexao(
-                                modifier = if (mostrarBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier,
+                                modifier = if (mostrarBarra) Modifier.consumeWindowInsets(
+                                    WindowInsets.navigationBars
+                                ) else Modifier,
                                 online = online,
                                 pendentesAnimais = pendentesAnimais,
                                 pendentesAplicacoes = pendentesAplicacoes,
@@ -1152,7 +1400,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 dismissButton = {
-                                    TextButton(onClick = { confirmarExcluirErros = false }) { Text("Cancelar") }
+                                    TextButton(onClick = {
+                                        confirmarExcluirErros = false
+                                    }) { Text("Cancelar") }
                                 }
                             )
                         }
@@ -1353,7 +1603,10 @@ fun CardLogin(
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it; onCampoEditado() },
-                    modifier = Modifier.visivelComTeclado().fillMaxWidth().heightIn(min = 64.dp),
+                    modifier = Modifier
+                        .visivelComTeclado()
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp),
                     placeholder = { Text("seu@email.com") },
                     leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
                     singleLine = true,
@@ -1380,7 +1633,10 @@ fun CardLogin(
                         if (!senhaLongaDemais) password = it
                         onCampoEditado()
                     },
-                    modifier = Modifier.visivelComTeclado().fillMaxWidth().heightIn(min = 64.dp),
+                    modifier = Modifier
+                        .visivelComTeclado()
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp),
                     placeholder = { Text("Digite sua senha") },
                     leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
                     trailingIcon = {
@@ -1490,7 +1746,7 @@ fun CardLogin(
                         strokeWidth = 2.5.dp
                     )
                 } else {
-                    Text("Entrar", style = MaterialTheme.typography.titleMedium,)
+                    Text("Entrar", style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -1535,5 +1791,8 @@ private const val EXTRA_TELA = "tela"
 /** Cargo dev (ou "desenvolvedor"): vê as ferramentas de dev, como classificar fotos. */
 private fun br.com.alura.gestbov.api.UsuarioDto?.ehDev(): Boolean {
     val cargo = this?.cargo?.trim() ?: return false
-    return cargo.equals("dev", ignoreCase = true) || cargo.equals("desenvolvedor", ignoreCase = true)
+    return cargo.equals("dev", ignoreCase = true) || cargo.equals(
+        "desenvolvedor",
+        ignoreCase = true
+    )
 }

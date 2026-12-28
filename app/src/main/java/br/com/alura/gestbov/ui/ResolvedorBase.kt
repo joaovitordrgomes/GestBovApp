@@ -53,6 +53,7 @@ import br.com.alura.gestbov.api.ProtocoloRemoto
 import br.com.alura.gestbov.api.RecusaLocal
 import br.com.alura.gestbov.api.ehRecusaDeEstoque
 import br.com.alura.gestbov.api.motivoSemEstoque
+import br.com.alura.gestbov.api.paraPlanos
 import br.com.alura.gestbov.api.paraProtocolos
 import br.com.alura.gestbov.api.ProtocoloCriarRequest
 import br.com.alura.gestbov.api.ProtocoloItemRequest
@@ -130,9 +131,10 @@ class ResolvedorBase(private val api: GestBovApi) {
     var pastos: List<PastoDto>? = null
     var parceiros: List<ParceiroRemoto>? = null
     var protocolos: List<ProtocoloRemoto>? = null
+    var planos: List<br.com.alura.gestbov.api.PlanoResumo>? = null
 
     fun limpar() {
-        lotes = null; pastos = null; parceiros = null; protocolos = null
+        lotes = null; pastos = null; parceiros = null; protocolos = null; planos = null
     }
 
     /** Nome do lote -> id na base. Se não existir, cria (mesmo caminho do site). */
@@ -194,6 +196,26 @@ class ResolvedorBase(private val api: GestBovApi) {
         return achar(lista) ?: throw RecusaLocal(
             "o protocolo \"$alvo\" não existe mais na base (desativado ou excluído). " +
                     "Escolha outro ou envie sem protocolo."
+        )
+    }
+
+    /**
+     * Confere se o plano sanitário escolhido ainda existe. Sem isto a base recusaria o animal com
+     * uma mensagem que não diz o que fazer, ou (versão sem planos) ignoraria a escolha calada.
+     */
+    suspend fun plano(planoId: String?): String? {
+        if (planoId == null || planos?.any { it.id == planoId } == true) return planoId
+        val lista = try {
+            api.listarPlanosSanitarios().paraPlanos()
+        } catch (e: HttpException) {
+            if (e.code() != 404) throw e
+            emptyList()
+        }
+        planos = lista
+        if (lista.any { it.id == planoId }) return planoId
+        throw RecusaLocal(
+            "o plano sanitário escolhido não existe mais na base. " +
+                    "Abra a ficha do animal e, em Plano sanitário, escolha outro ou \"Sem plano\"."
         )
     }
 

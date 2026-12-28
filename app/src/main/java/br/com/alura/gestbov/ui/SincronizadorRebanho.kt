@@ -407,6 +407,7 @@ class SincronizadorRebanho(
     suspend fun criarNoBanco(animal: Animal): AnimalDto? {
         // primeiro o protocolo: se ele não existe mais, nada é criado na base (nem lote/pasto)
         val protocoloId = resolvedor.protocolo(animal.protocoloEntrada)
+        val planoId = resolvedor.plano(animal.planoId)
         val loteId = resolvedor.lote(animal.lote)
         val pastoId = resolvedor.pasto(animal.pasto)
         val paiId = animal.pai?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
@@ -415,7 +416,7 @@ class SincronizadorRebanho(
         // por isso o vínculo animal-fornecedor ainda não é enviado.
         // sem garantirSucesso um 409/422 passava como sucesso: o duplicado era vinculado
         // em silêncio e o erro de validação nunca chegava ao usuário
-        api.criarAnimal(animal.paraCriarRequest(loteId, pastoId, paiId, maeId, protocoloId)).garantirSucesso()
+        api.criarAnimal(animal.paraCriarRequest(loteId, pastoId, paiId, maeId, protocoloId, planoId)).garantirSucesso()
         return api.buscarPorCodigo(animal.brinco).doBrinco(animal.brinco, soAtivo = true)
     }
 

@@ -167,7 +167,9 @@ data class DadosComuns(
     /** Data de entrada (meia-noite local, em ms). null = agora. */
     val dataEntrada: Long? = null,
     /** Compra do site de onde vêm estes animais (id na base). null = sem compra. */
-    val compraId: String? = null
+    val compraId: String? = null,
+    /** Plano sanitário (id na base). null = sem plano. */
+    val planoId: String? = null
 )
 
 data class ItemBrinco(

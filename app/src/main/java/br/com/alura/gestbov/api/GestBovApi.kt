@@ -177,6 +177,49 @@ interface GestBovApi {
     @POST("protocolos")
     suspend fun criarProtocolo(@Body body: ProtocoloCriarRequest): Response<JsonElement>
 
+    // ------------------------------------------------------- plano sanitário
+    // O calendário da vida do animal. O formato é lido em PlanoSanitario.kt; se a base mudar
+    // uma rota ou um campo, é lá e aqui que se acerta.
+
+    /** Planos da fazenda. 404 = a base ainda não tem a função: o app a esconde. */
+    @GET("planos-sanitarios")
+    suspend fun listarPlanosSanitarios(): JsonElement
+
+    @GET("animais/{animal_id}/plano")
+    suspend fun planoDoAnimal(@Path("animal_id") animalId: String): JsonElement
+
+    @POST("animais/{animal_id}/plano")
+    suspend fun escolherPlanoDoAnimal(
+        @Path("animal_id") animalId: String,
+        @Body body: EscolherPlanoRequest
+    ): Response<JsonElement>
+
+    @DELETE("animais/{animal_id}/plano")
+    suspend fun tirarPlanoDoAnimal(@Path("animal_id") animalId: String): Response<JsonElement>
+
+    /** Muda a etapa só neste animal. */
+    @PATCH("animais/{animal_id}/agenda/{etapa_id}")
+    suspend fun ajustarEtapa(
+        @Path("animal_id") animalId: String,
+        @Path("etapa_id") etapaId: String,
+        @Body body: AjustarEtapaRequest
+    ): Response<JsonElement>
+
+    @POST("animais/{animal_id}/agenda")
+    suspend fun incluirTratamento(
+        @Path("animal_id") animalId: String,
+        @Body body: TratamentoRequest
+    ): Response<JsonElement>
+
+    /** Só tarefa sem produto. Com produto, a etapa é cumprida por [criarAplicacao] com etapa_id. */
+    @POST("animais/{animal_id}/agenda/{etapa_id}/concluir")
+    suspend fun concluirEtapa(
+        @Path("animal_id") animalId: String,
+        @Path("etapa_id") etapaId: String,
+        @Body body: ConcluirEtapaRequest,
+        @Header("Idempotency-Key") chave: String? = null
+    ): Response<JsonElement>
+
     // ------------------------------------------------------------ fornecedores
 
     /** Fornecedores (parceiros) da fazenda: os mesmos cadastrados no site. */

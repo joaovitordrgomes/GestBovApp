@@ -1001,39 +1001,137 @@ fun CadastroAnimaisScreen(
         )
     }
 
-    // Comando por voz: toca no microfone e fala ("brinco 422 peso 350 macho"). O app preenche,
-    // mostra e repete o que entendeu. "Salvar" abre a revisão (não grava sem conferir).
+    // Comando por voz: o peão toca UMA vez no microfone e ele fica ligado (pode largar o celular).
+    // Cada frase preenche os campos ("brinco 422 peso 350 macho"); o app repete o que entendeu,
+    // e quando algo não dá (número que não veio, raça que não existe, mãe fora do rebanho) apita
+    // e fala o problema. "Salvar" abre a revisão: nada grava sem conferir.
     val falaVoz = rememberFalaPesagem()
-    val voz = rememberReconhecedorVoz { hipoteses ->
-        val comandos = hipoteses.asSequence().map { interpretarComandoVoz(it) }.firstOrNull { it.isNotEmpty() }
-        if (comandos == null) {
-            aviso = Aviso("Não entendi \"${hipoteses.first()}\". Diga, por exemplo: brinco 422, peso 350.", erro = true)
-            return@rememberReconhecedorVoz
-        }
+    val somVoz = rememberFeedbackLeitura()
+    val opcoesVoz = OpcoesVoz(
+        estagios = lotes,
+        pastos = pastosExistentes,
+        fornecedores = fornecedores.map { it.nome },
+        protocolos = protocolosExistentes
+    )
+    var vozRef: MicrofoneVoz? = null
+    val voz = rememberMicrofoneVoz { hipoteses ->
+        val interpretadas = hipoteses.map { interpretarComandoVoz(it, opcoesVoz) }
+        // a hipótese que deu comando sem erro; senão a primeira que deu algum comando
+        val comandos = interpretadas.firstOrNull { c -> c.isNotEmpty() && c.none { it is ComandoVoz.Erro } }
+            ?: interpretadas.firstOrNull { it.isNotEmpty() }
+            ?: return@rememberMicrofoneVoz // conversa sem nenhum campo: ignora, sem som
+        val erros = mutableListOf<String>()
+        comandos.filterIsInstance<ComandoVoz.Erro>().forEach { erros += it.mensagem }
+        var sexoAgora = sexo
         for (c in comandos) when (c) {
-            is ComandoVoz.Brinco -> brinco = c.numero.take(BRINCO_MAX_DIGITOS)
+            is ComandoVoz.Brinco -> {
+                val n = c.numero.take(BRINCO_MAX_DIGITOS)
+                brinco = n
+                if (brincosExistentes.contemBrinco(n) || brincosCadastradosSessao.any { it.equals(n, ignoreCase = true) }) {
+                    erros += "O brinco $n já existe."
+                }
+            }
+            is ComandoVoz.Sisbov -> sisbov = c.numero
+            is ComandoVoz.Nome -> nome = c.texto
+            is ComandoVoz.Sexo -> {
+                val novo = if (c.macho) Sexo.MACHO else Sexo.FEMEA
+                if (sexo != novo) {
+                    sexo = novo
+                    if (categoria !in categoriasPara(novo)) categoria = ""
+                }
+                sexoAgora = novo
+            }
+            is ComandoVoz.Raca -> raca = c.nome
+            is ComandoVoz.Categoria ->
+                if (c.nome in categoriasPara(sexoAgora)) {
+                    categoria = c.nome; categoriaManual = true
+                } else {
+                    erros += "${c.nome} é categoria de ${if (sexoAgora == Sexo.MACHO) "fêmea" else "macho"}, e o sexo está ${if (sexoAgora == Sexo.MACHO) "macho" else "fêmea"}."
+                }
+            is ComandoVoz.Estagio -> {
+                lote = c.nome; loteNaMao = true
+                if (!c.conhecido) erros += "Estágio ${c.nome} é novo na fazenda. Confira."
+            }
+            is ComandoVoz.Pasto -> {
+                pasto = c.nome
+                if (!c.conhecido) erros += "Pasto ${c.nome} é novo na fazenda. Confira."
+            }
+            is ComandoVoz.Origem -> origem = c.valor
+            is ComandoVoz.Fornecedor -> { origem = "compra"; fornecedorNome = c.nome }
+            is ComandoVoz.Protocolo -> protocolo = c.nome
             is ComandoVoz.Peso -> { peso = textoKg(c.kg); pesoDigitado = true }
             is ComandoVoz.Idade -> { modoIdade = true; idadeMesesTexto = c.meses.toString() }
-            is ComandoVoz.Sexo -> sexo = if (c.macho) Sexo.MACHO else Sexo.FEMEA
-            is ComandoVoz.Raca -> raca = c.nome
-            ComandoVoz.Salvar -> if (podeSalvar) { acaoAposRevisao = true; confirmarRevisao = true }
+            is ComandoVoz.Nascimento -> { modoIdade = false; dataNascimentoTexto = c.data }
+            is ComandoVoz.Entrada -> dataEntradaTexto = c.data
+            is ComandoVoz.Mae -> {
+                matriz = c.brinco
+                if (femeasExistentes != null && !femeasExistentes.contemBrinco(c.brinco)) erros += "A mãe ${c.brinco} não está no rebanho."
+            }
+            is ComandoVoz.Pai -> {
+                pai = c.brinco
+                if (machosExistentes != null && !machosExistentes.contemBrinco(c.brinco)) erros += "O pai ${c.brinco} não está no rebanho."
+            }
+            is ComandoVoz.Observacao ->
+                observacoes = if (observacoes.isBlank()) c.texto else "${observacoes.trim()}; ${c.texto}"
+            is ComandoVoz.Limpar -> when (c.campo) {
+                CampoVoz.BRINCO -> { brinco = ""; brincoSugerido = "" }
+                CampoVoz.SISBOV -> sisbov = ""
+                CampoVoz.NOME -> nome = ""
+                CampoVoz.CATEGORIA -> { categoria = ""; categoriaManual = false }
+                CampoVoz.ESTAGIO -> { lote = ""; loteNaMao = true }
+                CampoVoz.PASTO -> pasto = ""
+                CampoVoz.FORNECEDOR -> fornecedorNome = ""
+                CampoVoz.PROTOCOLO -> protocolo = ""
+                CampoVoz.PESO -> { peso = ""; pesoDigitado = false }
+                CampoVoz.IDADE -> idadeMesesTexto = ""
+                CampoVoz.NASCIMENTO -> dataNascimentoTexto = ""
+                CampoVoz.ENTRADA -> dataEntradaTexto = ""
+                CampoVoz.MAE -> matriz = ""
+                CampoVoz.PAI -> pai = ""
+                CampoVoz.OBSERVACAO -> observacoes = ""
+                else -> erros += "Não dá para limpar ${c.campo.rotulo}."
+            }
+            ComandoVoz.Salvar ->
+                if (podeSalvar) { acaoAposRevisao = true; confirmarRevisao = true }
+                else erros += "Para salvar ainda falta: ${faltando.joinToString(", ")}."
+            ComandoVoz.Parar -> vozRef?.desligar()
+            is ComandoVoz.Erro -> Unit
         }
-        val frase = fraseDoComando(comandos)
-        val faltouSalvar = comandos.any { it == ComandoVoz.Salvar } && !podeSalvar
-        aviso = Aviso(
-            "Entendi: $frase" + if (faltouSalvar) ". Para salvar ainda falta: ${faltando.joinToString(", ")}." else ".",
-            erro = faltouSalvar
-        )
-        falaVoz.falar(frase)
+        val entendeu = fraseDoComando(comandos)
+        val falar: String
+        if (erros.isNotEmpty()) {
+            somVoz.erro()
+            aviso = Aviso((if (entendeu.isNotBlank()) "Entendi: $entendeu. " else "") + erros.joinToString(" "), erro = true)
+            falar = erros.first()
+        } else {
+            somVoz.cadastrado()
+            aviso = Aviso("Entendi: $entendeu.", erro = false)
+            falar = entendeu
+        }
+        falaVoz.falar(falar)
+        // não ouvir a própria voz do app
+        vozRef?.pausar(700L + 65L * falar.length)
     }
-    LaunchedEffect(voz.erro) { voz.erro?.let { aviso = Aviso(it, erro = true) } }
+    vozRef = voz
+    LaunchedEffect(voz.erro) {
+        voz.erro?.let {
+            somVoz.erro()
+            aviso = Aviso(it, erro = true)
+        }
+    }
+    LaunchedEffect(voz.ligado) {
+        if (voz.ligado) {
+            somVoz.aviso()
+            aviso = Aviso("Microfone ligado: fale, por exemplo, \"brinco 422 peso 350 macho\". Toque de novo ou diga \"parar de ouvir\" para desligar.", erro = false)
+        }
+    }
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
         containerColor = Surface,
-        floatingActionButton = { if (!tecladoVisivel) BotaoVoz(voz) },
+        floatingActionButton = { if (!tecladoVisivel || voz.ligado) BotaoVoz(voz) },
         topBar = {
             CabecalhoTela(
                 titulo = "Cadastrar animal",

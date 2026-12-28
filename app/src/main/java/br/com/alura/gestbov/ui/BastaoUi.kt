@@ -153,6 +153,21 @@ class FeedbackLeitura internal constructor(
         vibrar()
     }
 
+    /** Erro (comando de voz que não deu): tom de erro + 2 vibrações. */
+    fun erro() {
+        runCatching { tom?.startTone(ToneGenerator.TONE_SUP_ERROR, 450) }
+        vibrar()
+        repetir {
+            delay(250)
+            vibrar()
+        }
+    }
+
+    /** Microfone ligou/desligou: um bipe curto. */
+    fun aviso() {
+        runCatching { tom?.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
+    }
+
     fun novo() {
         runCatching { tom?.startTone(ToneGenerator.TONE_PROP_BEEP2, 350) }
         vibrar()

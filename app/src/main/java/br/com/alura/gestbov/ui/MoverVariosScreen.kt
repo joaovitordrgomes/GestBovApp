@@ -432,6 +432,7 @@ fun MoverVariosScreen(
                 selecao = selecao,
                 ultima = ultima,
                 brincoManual = brincoManual,
+                tecladoBrinco = remember(animais) { animais.tecladoDeBrinco() },
                 onBrincoManual = { brincoManual = it.filterNot { c -> c.isWhitespace() } },
                 onAdicionarManual = {
                     registrarLeitura(brincoManual)
@@ -533,6 +534,7 @@ private fun Lendo(
     selecao: SelecaoMover,
     ultima: LeituraMover?,
     brincoManual: String,
+    tecladoBrinco: androidx.compose.ui.text.input.KeyboardType,
     onBrincoManual: (String) -> Unit,
     onAdicionarManual: () -> Unit,
     onTirar: (Animal) -> Unit,
@@ -592,7 +594,7 @@ private fun Lendo(
                         modifier = Modifier.visivelComTeclado().weight(1f),
                         singleLine = true,
                         label = { Text("Brinco") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(keyboardType = tecladoBrinco, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { if (brincoManual.isNotBlank()) onAdicionarManual() }),
                         colors = gestbovFieldColors()
                     )

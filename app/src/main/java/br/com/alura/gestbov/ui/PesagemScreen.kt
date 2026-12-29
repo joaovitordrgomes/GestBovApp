@@ -495,7 +495,7 @@ fun PesagemScreen(
         }
     }
 
-    // O peso assentou na balança (chega uma vez por animal)
+    // O peso do animal chegou (uma vez por animal): firmou, ou deu 2 s em cima da balança
     val ativa by rememberUpdatedState(LocalTelaAtiva.current)
     val aoEstabilizar by rememberUpdatedState<(Double) -> Unit>({ kg ->
         if (ativa && !ocupado) {
@@ -1039,8 +1039,8 @@ fun PesagemScreen(
                     )
                     val variacao = if (animal != null) pesoParaSalvar?.let { textoVariacao(animal.pesoAtual, it) } else null
                     val (texto, tipo) = when (situacao) {
-                        SituacaoVisor.ESTAVEL -> "Firmou: peso pego" to TipoAviso.Salvo
-                        SituacaoVisor.PESANDO -> "Mexendo · espere firmar" to null
+                        SituacaoVisor.ESTAVEL -> "Peso pego" to TipoAviso.Salvo
+                        SituacaoVisor.PESANDO -> "Pesando…" to null
                         SituacaoVisor.VAZIA -> "Balança vazia" to null
                         SituacaoVisor.AGUARDANDO -> "Balança ligada, esperando o primeiro peso" to null
                         SituacaoVisor.ACIMA_DO_LIMITE -> "Acima de $LIMITE_TEXTO kg: confira a balança" to TipoAviso.Erro
@@ -1057,7 +1057,7 @@ fun PesagemScreen(
                     } else {
                         AvisoNaPagina(tipo, texto)
                     }
-                    // plano B quando o boi não para: pega o número que está no visor agora
+                    // não quer esperar os 2 segundos: pega o número que está no visor agora
                     // (passa pela mesma conferência de peso fora do padrão)
                     val vivoAgora = vivo
                     if (situacao == SituacaoVisor.PESANDO && vivoAgora != null && !ocupado) {
@@ -1142,7 +1142,7 @@ fun PesagemScreen(
                         enabled = !ocupado,
                         shape = RoundedCornerShape(8.dp),
                         keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
+                            capitalization = KeyboardCapitalization.Characters, keyboardType = remember(animais) { animais.tecladoDeBrinco() },
                             imeAction = ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(onDone = { selecionar(brincoManual); brincoManual = "" }),
@@ -1638,8 +1638,8 @@ private fun CartaoPesagem(
 @Composable
 private fun VisorBalanca(kg: Double?, situacao: SituacaoVisor) {
     val (texto, fundo, cor) = when (situacao) {
-        SituacaoVisor.ESTAVEL -> Triple("Peso estável: pego.", SuccessBg, SuccessText)
-        SituacaoVisor.PESANDO -> Triple("Pesando… espere o animal parar.", WarningBg, WarningText)
+        SituacaoVisor.ESTAVEL -> Triple("Peso pego.", SuccessBg, SuccessText)
+        SituacaoVisor.PESANDO -> Triple("Pesando…", WarningBg, WarningText)
         SituacaoVisor.VAZIA -> Triple("Balança vazia. Aguardando o animal.", SageSurface, AccentText)
         SituacaoVisor.ACIMA_DO_LIMITE ->
             Triple("Acima de $LIMITE_TEXTO kg. Confira a balança.", DangerBg, DangerText)

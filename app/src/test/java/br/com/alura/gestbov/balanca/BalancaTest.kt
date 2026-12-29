@@ -92,21 +92,11 @@ class FiltroEstabilidadeTest {
     }
 
     @Test
-    fun animalSeMexendo_soTravaQuandoAssenta() {
+    fun animalSeMexendo_pesoSaiPertoDoCerto() {
         val f = filtro()
         // 2 s balançando ±5 kg, depois assenta em 300
         val r = f.alimentarAte(5_000) { if (it < 2_000) 300.0 + (if ((it / 100) % 2 == 0L) 5 else -5) else 300.0 }
-        assertEquals(300.0, r!!, 0.0)
-        assertTrue(t > 3_000) // travou depois de assentar, não durante o balanço
-    }
-
-    @Test
-    fun visorSoDizEstavelSeALeituraAtualEstaParada() {
-        val f = filtro()
-        f.alimentarAte(1_500) { 731.0 }          // travou em 731
-        assertTrue(f.estavelPara(731.0))
-        assertFalse(f.estavelPara(737.0))        // ainda subindo: não é estável
-        assertFalse(f.estavelPara(744.0))
+        assertEquals(300.0, r!!, 1.0)
     }
 
     @Test
@@ -119,10 +109,26 @@ class FiltroEstabilidadeTest {
     }
 
     @Test
-    fun animalAindaSeMexendoMuito_naoTrava() {
-        // ±6 kg (12 kg de faixa) num animal de 350 kg: ainda está andando na balança
+    fun animalQueNaoPara_pegaAMediaEmDoisSegundos() {
+        // ±6 kg num animal de 350 kg: nunca firma, mas o peso não pode ficar bloqueado
         val f = filtro()
-        assertNull(f.alimentarAte(5_000) { if ((it / 100) % 2 == 0L) 344.0 else 356.0 })
+        assertNull(f.alimentarAte(1_900) { if ((it / 100) % 2 == 0L) 344.0 else 356.0 })
+        assertEquals(350.0, f.alimentarAte(2_100) { if ((it / 100) % 2 == 0L) 344.0 else 356.0 }!!, 1.0)
+        assertTrue(f.travado)
+    }
+
+    @Test
+    fun animalSubindoNaBalanca_naoPegaMeioPeso() {
+        // sobe de 0 a 360 kg em 3 s e para
+        val f = filtro()
+        val r = f.alimentarAte(6_000) { if (it < 3_000) it * 0.12 else 360.0 }
+        assertEquals(360.0, r!!, 3.6) // 1%: a folga de quando firma
+    }
+
+    @Test
+    fun balancoForte_naoBloqueiaParaSempre() {
+        val f = filtro()
+        assertNotNull(f.alimentarAte(4_500) { if ((it / 100) % 2 == 0L) 335.0 else 365.0 })
     }
 
     @Test

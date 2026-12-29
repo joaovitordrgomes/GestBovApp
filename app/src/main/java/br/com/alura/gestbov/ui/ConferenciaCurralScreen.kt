@@ -246,6 +246,7 @@ fun ConferenciaCurralScreen(
                     )
                 },
                 brincoManual = brincoManual,
+                tecladoBrinco = remember(animais) { animais.tecladoDeBrinco() },
                 onBrincoManual = { brincoManual = it.filterNot { c -> c.isWhitespace() } },
                 onConferirManual = {
                     registrarLeitura(brincoManual)
@@ -336,6 +337,7 @@ private fun Conferindo(
     onMover: (LeituraCurral) -> Unit,
     onCompartilhar: () -> Unit,
     brincoManual: String,
+    tecladoBrinco: androidx.compose.ui.text.input.KeyboardType,
     onBrincoManual: (String) -> Unit,
     onConferirManual: () -> Unit,
     onZerar: () -> Unit,
@@ -369,7 +371,7 @@ private fun Conferindo(
                         modifier = Modifier.visivelComTeclado().weight(1f),
                         singleLine = true,
                         label = { Text("Brinco") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(keyboardType = tecladoBrinco, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { if (brincoManual.isNotBlank()) onConferirManual() }),
                         colors = gestbovFieldColors()
                     )

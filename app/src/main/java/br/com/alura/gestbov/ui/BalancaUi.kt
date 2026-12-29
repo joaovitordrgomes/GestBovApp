@@ -128,15 +128,13 @@ fun BotaoBalanca(
 /**
  * Bloco OPCIONAL para formulários (ex.: cadastro de animal): mostra o peso ao vivo da balança e
  * deixa tocar em "Usar" para copiá-lo para o campo de peso. Quem não usa balança ignora o bloco
- * e digita o peso normalmente. Por padrão, só permite usar leituras estáveis; a exceção é o
- * modo de teste, que só fica disponível para usuários com cargo de desenvolvimento.
+ * e digita o peso normalmente. A leitura vale mesmo com o animal se mexendo.
  */
 @Composable
 fun PesoDaBalancaCampo(
     balanca: BalancaBluetooth?,
     onUsar: (Double) -> Unit,
-    modifier: Modifier = Modifier,
-    modoTeste: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     if (balanca == null || !balanca.disponivel) return
     val estado by balanca.estado.collectAsStateWithLifecycle()
@@ -177,8 +175,7 @@ fun PesoDaBalancaCampo(
                         "${br.com.alura.gestbov.balanca.textoKg(acimaDoLimite.kg)} kg: acima do limite de " +
                                 "${PESO_MAXIMO_KG.toInt()} kg, não dá para usar. Confira a balança."
                     leitura == null -> "Conectada · vazia ou sem sinal."
-                    else -> "${br.com.alura.gestbov.balanca.textoKg(leitura.kg)} kg · " +
-                            if (leitura.estavel) "estável" else "oscilando"
+                    else -> "${br.com.alura.gestbov.balanca.textoKg(leitura.kg)} kg"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (acimaDoLimite != null) MaterialTheme.colorScheme.error else TextSecondary
@@ -186,8 +183,8 @@ fun PesoDaBalancaCampo(
         }
         BotaoBalanca(balanca, compacto = true)
         Button(
-            onClick = { leitura?.takeIf { modoTeste || it.estavel }?.let { onUsar(it.kg) } },
-            enabled = leitura != null && (modoTeste || leitura.estavel),
+            onClick = { leitura?.let { onUsar(it.kg) } },
+            enabled = leitura != null,
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = br.com.alura.gestbov.ui.theme.PrimaryGreen,
@@ -195,7 +192,7 @@ fun PesoDaBalancaCampo(
                 disabledContainerColor = br.com.alura.gestbov.ui.theme.PrimaryGreen.copy(alpha = 0.4f),
                 disabledContentColor = br.com.alura.gestbov.ui.theme.OnBrand
             )
-        ) { Text(if (modoTeste) "Usar leitura" else "Usar peso estável") }
+        ) { Text("Usar peso") }
     }
 }
 

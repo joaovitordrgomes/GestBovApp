@@ -259,14 +259,8 @@ fun AplicacaoManejoScreen(
             .apply()
     }
 
-    // produto lembrado que não existe mais no estoque: descarta
-    LaunchedEffect(itens) {
-        val lista = itens
-        if (lista != null && lista.isNotEmpty() && itemId != null && lista.none { it.id == itemId }) {
-            itemId = null
-        }
-    }
-    var configAberta by rememberSaveable { mutableStateOf(true) }
+    // Já tem produto e dose da última vez: abre resumido, direto na leitura. O produto fica à vista.
+    var configAberta by rememberSaveable { mutableStateOf(!Aparencia.manejoResumido || itemId == null || dose.toDoseOrNull() == null) }
     var loteSelecionado by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendoLote by remember { mutableStateOf(false) }
 
@@ -274,6 +268,15 @@ fun AplicacaoManejoScreen(
     val unidade = produto?.unidadeAplicacao.orEmpty()
     val doseValor = dose.toDoseOrNull()
     val configCompleta = produto != null && doseValor != null
+
+    LaunchedEffect(itens) {
+        val lista = itens ?: return@LaunchedEffect
+        if (lista.none { it.id == itemId }) {
+            // produto lembrado que não existe mais no estoque: descarta (lista vazia = estoque não veio)
+            if (lista.isNotEmpty()) itemId = null
+            configAberta = true
+        }
+    }
 
     // ---- leituras
     val leituras = rememberSaveable(saver = leiturasSaver) { mutableStateListOf<LeituraManejo>() }
@@ -365,13 +368,13 @@ fun AplicacaoManejoScreen(
     fun anunciar(tipo: TipoLeitura, codigo: String, animal: Animal?) {
         seqLeitura += 1
         eventoLeitura = EventoLeitura(seqLeitura, tipo, codigo, animal)
-        runCatching {
+        if (Aparencia.somLeitura) runCatching {
             tom?.startTone(
                 when (tipo) {
                     TipoLeitura.OK -> ToneGenerator.TONE_PROP_ACK
                     TipoLeitura.NAO_CADASTRADO -> ToneGenerator.TONE_PROP_NACK
-                    TipoLeitura.REPETIDO -> ToneGenerator.TONE_PROP_BEEP2
-                    TipoLeitura.CARENCIA, TipoLeitura.FORA_DO_LOTE -> ToneGenerator.TONE_PROP_NACK
+                    TipoLeitura.REPETIDO, TipoLeitura.CARENCIA -> ToneGenerator.TONE_PROP_BEEP2
+                    TipoLeitura.FORA_DO_LOTE -> ToneGenerator.TONE_PROP_NACK
                 },
                 if (tipo == TipoLeitura.OK) 150 else 500
             )
@@ -428,21 +431,21 @@ fun AplicacaoManejoScreen(
             return
         }
 
+        // Carência impede vender e abater, não tratar: o animal entra, só com o aviso.
         val fimCarencia = animal?.remotoId?.let { carencias[it] }
-        if (fimCarencia != null) {
-            val ate = fimCarencia.takeIf { it.isNotBlank() }?.let { " até ${it.dataCarenciaExibicao()}" }
-                .orEmpty()
-            aviso = AvisoManejo(
-                "ATENÇÃO: ${animal.brinco} está em período de carência$ate. Não aplicar este produto.",
-                erro = true
-            )
-            anunciar(TipoLeitura.CARENCIA, codigo, animal)
-            fala.falar("Atenção. Animal ${animal.brinco} em período de carência. Não aplicar.")
-            return
-        }
         leituras.add(0, LeituraManejo(codigo, horaAgora()))
-        anunciar(if (animal != null) TipoLeitura.OK else TipoLeitura.NAO_CADASTRADO, codigo, animal)
-        aviso = if (animal != null) {
+        anunciar(
+            when {
+                animal == null -> TipoLeitura.NAO_CADASTRADO
+                fimCarencia != null -> TipoLeitura.CARENCIA
+                else -> TipoLeitura.OK
+            },
+            codigo, animal
+        )
+        aviso = if (animal != null && fimCarencia != null) {
+            val ate = fimCarencia.takeIf { it.isNotBlank() }?.let { " até ${it.dataCarenciaExibicao()}" }.orEmpty()
+            AvisoManejo("Brinco ${animal.brinco} adicionado. Está em carência$ate: pode tratar, não pode vender nem abater.", erro = false)
+        } else if (animal != null) {
             AvisoManejo("Brinco ${animal.brinco} adicionado.", erro = false)
         } else {
             AvisoManejo(
@@ -452,7 +455,7 @@ fun AplicacaoManejoScreen(
         }
         if (animal != null) {
             val total = leituras.mapNotNull { acharAnimal(it.codigo) }.distinctBy { it.id }.size
-            fala.falar(fraseAnimalLido(animal.brinco, total))
+            fala.falar(fraseAnimalLido(animal.brinco, total) + if (fimCarencia != null) ", em carência" else "")
         } else {
             fala.falar(fraseNaoCadastrado())
         }
@@ -712,14 +715,24 @@ fun AplicacaoManejoScreen(
                 ) {
                     // Resumo (quando fechado): sobra espaço para a lista no curral
                     AnimatedVisibility(visible = !configAberta && produto != null) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            produto?.categoria?.let { Etiqueta(categoriaTexto(it)) }
-                            Etiqueta(produto?.nome.orEmpty())
-                            Etiqueta("${dose.trim()} $unidade".trim())
-                            Etiqueta(via)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                produto?.categoria?.let { Etiqueta(categoriaTexto(it)) }
+                                Etiqueta(produto?.nome.orEmpty())
+                                Etiqueta("${dose.trim()} $unidade".trim())
+                                Etiqueta(via)
+                            }
+                            // antes do primeiro animal: o produto veio da outra vez, alguém precisa olhar
+                            if (restaurado && leituras.isEmpty()) {
+                                Text(
+                                    "É o mesmo da última aplicação. Mudou? Toque em Editar antes de ler.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = WarningText
+                                )
+                            }
                         }
                     }
 
@@ -879,7 +892,7 @@ fun AplicacaoManejoScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Characters,
+                                capitalization = KeyboardCapitalization.Characters, keyboardType = remember(animais) { animais.tecladoDeBrinco() },
                                 imeAction = ImeAction.Done
                             ),
                             keyboardActions = KeyboardActions(
@@ -1297,13 +1310,13 @@ private fun PainelLeitura(evento: EventoLeitura?, total: Int) {
     val fundoAlvo = when (evento?.tipo) {
         TipoLeitura.OK -> PrimaryGreen
         TipoLeitura.NAO_CADASTRADO -> Color(0xFFB3261E)
-        TipoLeitura.REPETIDO -> Color(0xFFF2B01E)
-        TipoLeitura.CARENCIA, TipoLeitura.FORA_DO_LOTE -> Color(0xFFB3261E)
+        TipoLeitura.REPETIDO, TipoLeitura.CARENCIA -> Color(0xFFF2B01E)
+        TipoLeitura.FORA_DO_LOTE -> Color(0xFFB3261E)
         null -> SageSurface
     }
     val textoCor = when (evento?.tipo) {
-        TipoLeitura.REPETIDO -> Color(0xFF1E1E1E)
-        TipoLeitura.OK, TipoLeitura.NAO_CADASTRADO, TipoLeitura.CARENCIA, TipoLeitura.FORA_DO_LOTE -> Color.White
+        TipoLeitura.REPETIDO, TipoLeitura.CARENCIA -> Color(0xFF1E1E1E)
+        TipoLeitura.OK, TipoLeitura.NAO_CADASTRADO, TipoLeitura.FORA_DO_LOTE -> Color.White
         null -> TextSecondary
     }
     val fundo by animateColorAsState(fundoAlvo, tween(180), label = "fundoLeitura")
@@ -1350,10 +1363,10 @@ private fun PainelLeitura(evento: EventoLeitura?, total: Int) {
                 ) {
                     Icon(
                         imageVector = when (evento.tipo) {
-                            TipoLeitura.OK -> Icons.Outlined.Check
+                            TipoLeitura.OK, TipoLeitura.CARENCIA -> Icons.Outlined.Check
                             TipoLeitura.NAO_CADASTRADO -> Icons.Outlined.Close
                             TipoLeitura.REPETIDO -> Icons.Outlined.Info
-                            TipoLeitura.CARENCIA, TipoLeitura.FORA_DO_LOTE -> Icons.Outlined.Close
+                            TipoLeitura.FORA_DO_LOTE -> Icons.Outlined.Close
                         },
                         contentDescription = null,
                         tint = textoCor,
@@ -1365,7 +1378,7 @@ private fun PainelLeitura(evento: EventoLeitura?, total: Int) {
                         TipoLeitura.OK -> "Adicionado"
                         TipoLeitura.NAO_CADASTRADO -> "Não cadastrado"
                         TipoLeitura.REPETIDO -> "Já lido nesta aplicação"
-                        TipoLeitura.CARENCIA -> "Animal em carência"
+                        TipoLeitura.CARENCIA -> "Adicionado · em carência"
                         TipoLeitura.FORA_DO_LOTE -> "Animal fora do estágio"
                     },
                     style = MaterialTheme.typography.titleMedium,

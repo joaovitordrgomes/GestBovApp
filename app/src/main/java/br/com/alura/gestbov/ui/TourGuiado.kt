@@ -350,7 +350,7 @@ private val PASSOS_GUIADOS = listOf(
     PassoGuiado(
         DestinoTour.INICIAL, "inicio.config",
         "Configurações",
-        "Tamanho da letra, alto contraste, backup e sair da conta.",
+        "Tamanho da letra, como cada parte do app funciona, quais atalhos aparecem, backup e sair da conta.",
         redondo = true
     ),
     PassoGuiado(

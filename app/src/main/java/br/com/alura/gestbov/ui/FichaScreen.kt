@@ -300,7 +300,6 @@ fun FichaScreen(
                     .fillMaxWidth()
                     .heightIn(min = 50.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = !ficha.semSincronia,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PrimaryGreen,
                     contentColor = OnBrand,
@@ -323,8 +322,7 @@ fun FichaScreen(
                 CardAnotacoesAnimal(
                     anotacoes = anotacoes,
                     eventos = eventosAnimal,
-                    // mesmo critério do botão "Aplicar medicamento" lá de cima
-                    podeAplicar = !ficha.semSincronia,
+                    podeAplicar = true,
                     onAplicarTratamento = { aplicando = true }
                 )
             }
@@ -383,7 +381,7 @@ fun FichaScreen(
             etapas = plano?.etapas.orEmpty(),
             etapaInicial = etapaParaAplicar,
             onDismiss = { aplicando = false; etapaParaAplicar = null },
-            onAplicado = { aviso = "Aplicação registrada." }
+            onAplicado = { aviso = "Aplicação registrada. Sem internet, ela fica no celular e sobe depois." }
         )
     }
 
@@ -774,9 +772,18 @@ private fun CardHistoricoAtividades(
     var filtro by rememberSaveable { mutableStateOf(FiltroAtividade.TODOS) }
 
     // As aplicações já são exibidas abaixo com dose, carência e observação.
-    // Evita repetir o mesmo lançamento que também foi gravado como Evento.
+    // Evita repetir o mesmo lançamento que também foi gravado como Evento. A que ainda está na
+    // fila do celular fica: a base não sabe dela, e sumir daqui faria o peão aplicar de novo.
     val eventosExibidos = eventos
-        .filterNot { it.titulo.startsWith("Aplicação de ", ignoreCase = true) }
+        .filterNot {
+            it.titulo.startsWith("Aplicação de ", ignoreCase = true) &&
+                    (it.detalhe?.contains("aguardando envio") != true ||
+                            // já subiu: aparece abaixo, vinda da base
+                            ficha.aplicacoes.any { ap ->
+                                it.titulo.equals("Aplicação de ${ap.produto}", ignoreCase = true) &&
+                                        ap.data?.take(10) == it.dataHora.paraDataApi()
+                            })
+        }
         .filter { filtro.tipo == null || it.tipo == filtro.tipo }
         .sortedByDescending { it.dataHora }
 

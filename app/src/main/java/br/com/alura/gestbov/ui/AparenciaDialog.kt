@@ -25,8 +25,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -46,8 +44,8 @@ import br.com.alura.gestbov.ui.theme.TextPrimary
 import br.com.alura.gestbov.ui.theme.TextSecondary
 
 /**
- * "Aparência e uso": tamanho da letra, alto contraste (leitura no sol) e o salvamento
- * automático ao ler o bastão. Tudo vale na hora e fica guardado no celular.
+ * Configurações: tamanho da letra, narrador, a personalização de cada parte do app
+ * ([PersonalizacaoOpcoes]) e o avançado. Tudo vale na hora e fica guardado no celular.
  */
 @Composable
 fun AparenciaDialog(
@@ -59,6 +57,8 @@ fun AparenciaDialog(
     loginValidoAte: Long? = null,
     /** Gerente/admin: mostra o "Ver o app como" (os outros cargos não trocam). */
     podeVerComoCampo: Boolean = false,
+    /** O que este cargo vê: a personalização só mostra opções do que ele usa. */
+    perfil: PerfilTelas = PerfilTelas.COMPLETO,
     /** Não usados: bastão e balança ficam no card da tela inicial (tirados daqui a pedido). */
     bastao: br.com.alura.gestbov.bastao.BastaoBluetooth? = null,
     balanca: br.com.alura.gestbov.balanca.BalancaBluetooth? = null,
@@ -124,29 +124,16 @@ fun AparenciaDialog(
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
 
+                // ---- como cada parte funciona
+                PersonalizacaoOpcoes(perfil)
+
                 // ---- avançado
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .toggleable(value = avancadoAberto, onValueChange = { avancadoAberto = it }, role = Role.Button),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Avançado", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                        Text(
-                            "Contraste, envio, ajuda, tempo para desfazer, backup e conta",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-                    androidx.compose.material3.Icon(
-                        imageVector = if (avancadoAberto) androidx.compose.material.icons.Icons.Outlined.ExpandLess
-                        else androidx.compose.material.icons.Icons.Outlined.ExpandMore,
-                        contentDescription = if (avancadoAberto) "Fechar avançado" else "Abrir avançado",
-                        tint = AccentText
-                    )
-                }
+                LinhaExpandir(
+                    titulo = "Avançado",
+                    resumo = "Contraste, envio, avisos, ajuda, peso de abate, backup e conta",
+                    aberto = avancadoAberto,
+                    onMudar = { avancadoAberto = it }
+                )
 
                 if (avancadoAberto) {
                     OpcoesAvancadas(
@@ -203,37 +190,6 @@ private fun OpcaoFonte(rotulo: String, escala: Float, escolhida: Float, aoEscolh
         Spacer(Modifier.width(12.dp))
         Text(
             text = rotulo,
-            style = MaterialTheme.typography.bodyLarge,
-            color = TextPrimary
-        )
-    }
-}
-
-@Composable
-private fun OpcaoSegundos(segundos: Int, escolhido: Int, aoEscolher: (Int) -> Unit) {
-    val selecionado = escolhido == segundos
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .selectable(
-                selected = selecionado,
-                onClick = { aoEscolher(segundos) },
-                role = Role.RadioButton
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selecionado,
-            onClick = null,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = AccentIcon,
-                unselectedColor = TextSecondary
-            )
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = "$segundos segundos",
             style = MaterialTheme.typography.bodyLarge,
             color = TextPrimary
         )
@@ -299,12 +255,6 @@ private fun OpcoesAvancadas(
             onMudar = Aparencia::definirAltoContraste
         )
         LinhaSwitch(
-            titulo = "Salvar ao ler o bastão",
-            descricao = "No cadastro, com o brinco digitado, ler o chip salva o animal e abre o próximo.",
-            marcado = Aparencia.salvarAoLerBastao,
-            onMudar = Aparencia::definirSalvarAoLerBastao
-        )
-        LinhaSwitch(
             titulo = "Enviar com o app fechado",
             descricao = "Quando a internet voltar, o que ficou no celular sobe sozinho, mesmo com o app fechado.",
             marcado = Aparencia.envioSegundoPlano,
@@ -326,7 +276,7 @@ private fun OpcoesAvancadas(
         )
         LinhaSwitch(
             titulo = "Avisar dados não enviados",
-            descricao = "Notificação quando algo fica só no celular por mais de 1 dia.",
+            descricao = "Notificação quando algo fica só no celular por mais de 1 dia, ou quando uma pesagem ficou sem finalizar.",
             marcado = Aparencia.avisoParados,
             onMudar = Aparencia::definirAvisoParados
         )
@@ -362,17 +312,6 @@ private fun OpcoesAvancadas(
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("Ativar avisos", color = AccentText) }
             }
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
-        Text("Tempo para desfazer", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-        Text(
-            text = "Quanto tempo você tem para desfazer uma pesagem ou aplicação antes de gravar. Com luva, mais tempo ajuda.",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
-        Aparencia.OPCOES_SEGUNDOS_DESFAZER.forEach { s ->
-            OpcaoSegundos(s, Aparencia.segundosDesfazer) { Aparencia.definirSegundosDesfazer(it) }
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
@@ -445,7 +384,7 @@ private fun OpcoesAvancadas(
 }
 
 @Composable
-private fun OpcaoTexto(rotulo: String, selecionado: Boolean, aoEscolher: () -> Unit) {
+internal fun OpcaoTexto(rotulo: String, selecionado: Boolean, aoEscolher: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

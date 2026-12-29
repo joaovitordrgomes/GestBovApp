@@ -12,7 +12,8 @@ import androidx.compose.runtime.setValue
  *  - alto contraste, para ler no sol;
  *  - salvar o animal sozinho ao ler o brinco com o bastão no cadastro;
  *  - falar o brinco e o peso na pesagem (voz do Android), desligado por padrão;
- *  - quantos segundos o peão tem para desfazer uma pesagem ou aplicação antes de ela ser gravada.
+ *  - quantos segundos o peão tem para desfazer uma aplicação antes de ela ser gravada;
+ *  - a personalização: como o cadastro, o manejo, as anotações, os sons e a tela inicial funcionam.
  *
  * Os valores são estados do Compose: quem os lê dentro de uma tela recompõe quando mudam.
  */
@@ -77,6 +78,41 @@ object Aparencia {
     var verComo by mutableStateOf("")
         private set
 
+    // ---- personalização: tudo começa ligado (o jeito padrão do app)
+    /** Cadastro: do 2º animal em diante, só o que muda de um para o outro. */
+    var cadastroCurto by mutableStateOf(true)
+        private set
+    /** Cadastro: janela "Confira os dados do animal" ao tocar em salvar. */
+    var conferirAntesDeSalvar by mutableStateOf(true)
+        private set
+    /** Cadastro: o próximo animal começa com a idade do anterior. */
+    var manterIdade by mutableStateOf(true)
+        private set
+    /** "Salvar ao ler o bastão" com a balança ligada: só salva depois que o peso entrar. */
+    var esperarPesoBalanca by mutableStateOf(true)
+        private set
+    /** Manejo: abre com o último produto escolhido, direto na leitura. */
+    var manejoResumido by mutableStateOf(true)
+        private set
+    /** Anotações: com internet, sobem assim que são salvas. */
+    var enviarAnotacoesSozinho by mutableStateOf(true)
+        private set
+    /** Bipes da leitura do bastão, do peso e da voz. */
+    var somLeitura by mutableStateOf(true)
+        private set
+    /** Vibração da leitura do bastão, do peso e de animal salvo. */
+    var vibrarLeitura by mutableStateOf(true)
+        private set
+    /** Botão "Falar" (comandos por voz) nas telas. */
+    var botaoVoz by mutableStateOf(true)
+        private set
+    /** A tela não apaga sozinha na pesagem e no manejo. */
+    var telaLigada by mutableStateOf(true)
+        private set
+    /** Atalhos que o usuário tirou da tela inicial (nomes de AtalhoInicio). */
+    var atalhosEscondidos by mutableStateOf(emptySet<String>())
+        private set
+
     /** Chamar no onCreate de cada Activity, antes do setContent. */
     fun iniciar(contexto: Context) {
         if (prefs != null) return
@@ -97,8 +133,93 @@ object Aparencia {
         ajudaY = p.getFloat("ajuda_y", AJUDA_Y_PADRAO).coerceIn(0f, 1f)
         verComo = p.getString("ver_como", null)
             ?: if (p.getBoolean("ver_como_campo", false)) "CAMPO" else ""
+        cadastroCurto = p.getBoolean("cadastro_curto", true)
+        conferirAntesDeSalvar = p.getBoolean("conferir_antes_de_salvar", true)
+        manterIdade = p.getBoolean("manter_idade", true)
+        esperarPesoBalanca = p.getBoolean("esperar_peso_balanca", true)
+        manejoResumido = p.getBoolean("manejo_resumido", true)
+        enviarAnotacoesSozinho = p.getBoolean("enviar_anotacoes_sozinho", true)
+        somLeitura = p.getBoolean("som_leitura", true)
+        vibrarLeitura = p.getBoolean("vibrar_leitura", true)
+        botaoVoz = p.getBoolean("botao_voz", true)
+        telaLigada = p.getBoolean("tela_ligada", true)
+        // cópia: o conjunto que o Android devolve não pode ser guardado nem alterado
+        atalhosEscondidos = p.getStringSet("atalhos_escondidos", null)?.toSet() ?: emptySet()
         segundosDesfazer = p.getInt("segundos_desfazer", SEGUNDOS_DESFAZER_PADRAO)
             .coerceIn(OPCOES_SEGUNDOS_DESFAZER.first(), OPCOES_SEGUNDOS_DESFAZER.last())
+    }
+
+    fun definirCadastroCurto(valor: Boolean) {
+        cadastroCurto = valor
+        prefs?.edit()?.putBoolean("cadastro_curto", valor)?.apply()
+    }
+
+    fun definirConferirAntesDeSalvar(valor: Boolean) {
+        conferirAntesDeSalvar = valor
+        prefs?.edit()?.putBoolean("conferir_antes_de_salvar", valor)?.apply()
+    }
+
+    fun definirManterIdade(valor: Boolean) {
+        manterIdade = valor
+        prefs?.edit()?.putBoolean("manter_idade", valor)?.apply()
+    }
+
+    fun definirEsperarPesoBalanca(valor: Boolean) {
+        esperarPesoBalanca = valor
+        prefs?.edit()?.putBoolean("esperar_peso_balanca", valor)?.apply()
+    }
+
+    fun definirManejoResumido(valor: Boolean) {
+        manejoResumido = valor
+        prefs?.edit()?.putBoolean("manejo_resumido", valor)?.apply()
+    }
+
+    fun definirEnviarAnotacoesSozinho(valor: Boolean) {
+        enviarAnotacoesSozinho = valor
+        prefs?.edit()?.putBoolean("enviar_anotacoes_sozinho", valor)?.apply()
+    }
+
+    fun definirSomLeitura(valor: Boolean) {
+        somLeitura = valor
+        prefs?.edit()?.putBoolean("som_leitura", valor)?.apply()
+    }
+
+    fun definirVibrarLeitura(valor: Boolean) {
+        vibrarLeitura = valor
+        prefs?.edit()?.putBoolean("vibrar_leitura", valor)?.apply()
+    }
+
+    fun definirBotaoVoz(valor: Boolean) {
+        botaoVoz = valor
+        prefs?.edit()?.putBoolean("botao_voz", valor)?.apply()
+    }
+
+    fun definirTelaLigada(valor: Boolean) {
+        telaLigada = valor
+        prefs?.edit()?.putBoolean("tela_ligada", valor)?.apply()
+    }
+
+    fun mostrarAtalho(nome: String, mostrar: Boolean) {
+        atalhosEscondidos = if (mostrar) atalhosEscondidos - nome else atalhosEscondidos + nome
+        prefs?.edit()?.putStringSet("atalhos_escondidos", atalhosEscondidos)?.apply()
+    }
+
+    /** Volta só a personalização ao padrão (letra, contraste, avisos e envio ficam como estão). */
+    fun restaurarPersonalizacao() {
+        definirCadastroCurto(true)
+        definirConferirAntesDeSalvar(true)
+        definirManterIdade(true)
+        definirEsperarPesoBalanca(true)
+        definirManejoResumido(true)
+        definirEnviarAnotacoesSozinho(true)
+        definirSomLeitura(true)
+        definirVibrarLeitura(true)
+        definirBotaoVoz(true)
+        definirTelaLigada(true)
+        definirSalvarAoLerBastao(false)
+        definirSegundosDesfazer(SEGUNDOS_DESFAZER_PADRAO)
+        atalhosEscondidos = emptySet()
+        prefs?.edit()?.remove("atalhos_escondidos")?.apply()
     }
 
     fun definirEscalaFonte(valor: Float) {

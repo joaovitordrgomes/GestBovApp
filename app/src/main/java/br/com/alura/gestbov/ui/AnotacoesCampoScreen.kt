@@ -62,6 +62,7 @@ import br.com.alura.gestbov.data.TipoAnotacao
 import br.com.alura.gestbov.data.sugereTratamento
 import br.com.alura.gestbov.data.tratadaEm
 import br.com.alura.gestbov.ui.theme.AccentText
+import br.com.alura.gestbov.ui.theme.Aparencia
 import br.com.alura.gestbov.ui.theme.Background
 import br.com.alura.gestbov.ui.theme.Border
 import br.com.alura.gestbov.ui.theme.DangerBg
@@ -170,6 +171,30 @@ fun AnotacoesCampoScreen(
         }
     }
 
+    // salvou outra enquanto a anterior subia: manda de novo no fim
+    var enviarDeNovo by remember { mutableStateOf(false) }
+    fun enviar() {
+        if (enviando) {
+            enviarDeNovo = true
+            return
+        }
+        enviando = true
+        onEnviar { r ->
+            enviando = false
+            aviso = textoResultadoEnvio(r).let { a ->
+                // não enviou nada: o botão tenta de novo na hora
+                if (r == null) a.copy(acao = AcaoAviso("Tentar de novo") { enviar() }) else a
+            }
+        }
+    }
+
+    LaunchedEffect(enviando, enviarDeNovo) {
+        if (enviarDeNovo && !enviando) {
+            enviarDeNovo = false
+            enviar()
+        }
+    }
+
     fun salvar() {
         // brinco digitado e não buscado ainda: salvar já usa ele (ninguém precisa tocar em Buscar antes)
         var alvo: Animal? = null
@@ -188,7 +213,8 @@ fun AnotacoesCampoScreen(
         onRegistrar(escopo, alvo, tipo, urgente, observacao) { erro ->
             if (erro == null) {
                 aviso = AvisoAnotacao(
-                    if (online) "Anotação salva. Toque em Enviar para mandar para a base."
+                    if (online && Aparencia.enviarAnotacoesSozinho) "Anotação salva. Enviando para a base…"
+                    else if (online) "Anotação salva. Toque em Enviar para mandar para a base."
                     else "Anotação salva no celular. Sobe quando a internet voltar.",
                     erro = false
                 )
@@ -197,20 +223,9 @@ fun AnotacoesCampoScreen(
                 tipoCodigo = null
                 urgente = false
                 observacao = ""
+                if (online && Aparencia.enviarAnotacoesSozinho) enviar()
             } else {
                 aviso = AvisoAnotacao(erro, erro = true)
-            }
-        }
-    }
-
-    fun enviar() {
-        if (enviando) return
-        enviando = true
-        onEnviar { r ->
-            enviando = false
-            aviso = textoResultadoEnvio(r).let { a ->
-                // não enviou nada: o botão tenta de novo na hora
-                if (r == null) a.copy(acao = AcaoAviso("Tentar de novo") { enviar() }) else a
             }
         }
     }
@@ -443,7 +458,10 @@ fun AnotacoesCampoScreen(
                                 modifier = Modifier.visivelComTeclado().weight(1f),
                                 singleLine = true,
                                 label = { Text("Brinco") },
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = remember(animais) { animais.tecladoDeBrinco() },
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(onDone = {
                                     if (brincoManual.isNotBlank()) {
                                         escolherPorCodigo(brincoManual)

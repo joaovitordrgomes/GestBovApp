@@ -660,6 +660,7 @@ class MainActivity : ComponentActivity() {
                                                         podeVerComoCampo = br.com.alura.gestbov.ui.perfilDoCargo(
                                                             usuario.cargo
                                                         ) == br.com.alura.gestbov.ui.PerfilTelas.COMPLETO,
+                                                        perfil = br.com.alura.gestbov.ui.perfilTelas(usuario.cargo),
                                                         bastao = viewModel.bastao,
                                                         balanca = viewModel.balanca,
                                                         onAbrirEquipamentos = {

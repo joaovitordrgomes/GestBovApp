@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Notificações de coisas importantes, geradas no próprio celular (não precisam do backend):
  *  - dados parados: registros só no celular há mais de 1 dia (no curral não tem internet);
+ *  - pesagem que ficou sem "Finalizar e salvar" (não está nem na fila de envio);
  *  - a base recusou um registro (pesagem, aplicação, cadastro, anotação...): precisa de correção;
  *  - fim da carência: animais que saíram da carência (liberados para venda/abate).
  *
@@ -46,8 +47,12 @@ object AvisosApp {
     private const val ID_PARADOS = 5101
     private const val ID_RECUSAS = 5102
     private const val ID_CARENCIA = 5103
+    private const val ID_PESAGEM_ABERTA = 5104
 
     private const val UM_DIA_MS = 24 * 60 * 60 * 1000L
+
+    /** Pesagem parada há mais que isso: o manejo acabou e alguém esqueceu de finalizar. */
+    private const val PESAGEM_ABERTA_MS = 2 * 60 * 60 * 1000L
 
     /** Carência que acabou há mais que isso não é avisada (é notícia velha). */
     private const val DIAS_AVISAR_CARENCIA = 7
@@ -74,6 +79,7 @@ object AvisosApp {
             p.edit().remove("fazenda").remove("pendentes_desde").apply()
             cancelar(ctx, ID_PARADOS)
             cancelar(ctx, ID_CARENCIA)
+            cancelar(ctx, ID_PESAGEM_ABERTA)
         } else {
             p.edit().putString("fazenda", fazendaId).apply()
         }
@@ -120,6 +126,34 @@ object AvisosApp {
                     if (fotos > 0 && !Aparencia.fotosDadosMoveis) " As fotos da pesagem só sobem no Wi-Fi." else ""
         )
         p.edit().putLong("ultimo_aviso_parados", agora).apply()
+    }
+
+    /**
+     * Pesagens que estão na lista da tela e ninguém finalizou: só existem no rascunho do celular, e
+     * por isso não entram na conta de [contarPendentes]. Avisa uma vez por pesagem parada.
+     */
+    suspend fun verificarPesagemAberta(ctx: Context, db: AppDatabase) {
+        val sessao = db.sessaoPesagemDao().carregar()
+        val n = sessao?.let {
+            runCatching { gson.fromJson(it.pesagensJson, com.google.gson.JsonArray::class.java).size() }.getOrNull()
+        } ?: 0
+        if (sessao == null || n == 0) {
+            cancelar(ctx, ID_PESAGEM_ABERTA)
+            return
+        }
+        if (System.currentTimeMillis() - sessao.atualizadoEm < PESAGEM_ABERTA_MS) return
+        val p = prefs(ctx)
+        if (p.getLong("pesagem_aberta_avisada", 0L) == sessao.atualizadoEm) return
+        Aparencia.iniciar(ctx)
+        if (!Aparencia.avisoParados) return
+        mostrar(
+            ctx, ID_PESAGEM_ABERTA, android.R.drawable.stat_notify_error,
+            "Pesagem sem finalizar",
+            "${if (n == 1) "1 animal pesado ainda não foi salvo" else "$n animais pesados ainda não foram salvos"}. " +
+                    "Abra a pesagem e toque em \"Finalizar e salvar\".",
+            tela = "pesagem"
+        )
+        p.edit().putLong("pesagem_aberta_avisada", sessao.atualizadoEm).apply()
     }
 
     private suspend fun contarPendentes(db: AppDatabase, fazendaId: String): Int =
@@ -235,7 +269,11 @@ object AvisosApp {
     }
 
     @SuppressLint("MissingPermission") // conferido em PermissaoNotificacoes.ativas
-    private fun mostrar(ctx: Context, id: Int, icone: Int, titulo: String, texto: String) {
+    private fun mostrar(
+        ctx: Context, id: Int, icone: Int, titulo: String, texto: String,
+        /** Tela que o toque abre (os mesmos nomes dos atalhos do ícone). null = o app como estava. */
+        tela: String? = null
+    ) {
         val app = ctx.applicationContext
         if (!PermissaoNotificacoes.ativas(app)) return
         runCatching {
@@ -243,7 +281,8 @@ object AvisosApp {
             val abrir = PendingIntent.getActivity(
                 app, id,
                 Intent(app, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .apply { if (tela != null) putExtra("tela", tela) },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val aviso = NotificationCompat.Builder(app, CANAL)
@@ -273,6 +312,7 @@ class AvisosWorker(contexto: Context, parametros: WorkerParameters) : CoroutineW
         val fazendaId = AvisosApp.fazendaAtual(ctx) ?: return Result.success()
         val db = AppDatabase.get(ctx)
         try {
+            AvisosApp.verificarPesagemAberta(ctx, db)
             AvisosApp.verificarParados(ctx, db, fazendaId)
             AvisosApp.verificarCarencias(ctx, db, fazendaId)
         } catch (e: CancellationException) {

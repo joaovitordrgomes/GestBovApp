@@ -103,6 +103,8 @@ import br.com.alura.gestbov.bastao.BastaoBluetooth
 import br.com.alura.gestbov.bastao.StatusBastao
 import br.com.alura.gestbov.data.Animal
 import br.com.alura.gestbov.ui.AlertDialogPadrao
+import br.com.alura.gestbov.ui.AtalhoInicio
+import br.com.alura.gestbov.ui.LocalTour
 import br.com.alura.gestbov.ui.IndicadoresEquipamentos
 import br.com.alura.gestbov.ui.OuvirBastao
 import br.com.alura.gestbov.ui.ResumoRebanho
@@ -571,20 +573,23 @@ fun Conteudo(
             }
 
             // ------------------------------------------------ atalhos
-            Text("O que vamos fazer?", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
             data class Atalho(val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)
+            // o cargo decide o que existe; o usuário escolhe o que aparece (Configurações). No tour, tudo.
+            val noTour = LocalTour.current?.ativo == true
+            fun mostra(a: AtalhoInicio) = a.permitido(perfil) && (noTour || a.escolhido)
             val atalhos = buildList {
-                if (perfil.pesagem && pesagemAtiva == null) add(Atalho("Pesar", "balança + bastão", Icons.Outlined.Scale, "inicio.card.pesagem", onAbrirPesagem))
-                if (perfil.manejo) add(Atalho("Vacinar ou tratar", "vacina, vermífugo, remédio", Icons.Outlined.Vaccines, "inicio.card.manejo", onAbrirManejo))
-                if (perfil.cadastrar) add(Atalho("Cadastrar", "próximo brinco $proximo", Icons.Outlined.Add, null, onCadastrar))
-                if (perfil.mover) add(Atalho("Mover", "trocar estágio ou pasto", Icons.Outlined.SwapHoriz, "inicio.card.mover", onAbrirMover))
-                if (perfil.conferencia) add(Atalho("Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
-                if (perfil.anotacoes) add(Atalho("Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
-                if (perfil.cadastrar) add(Atalho("Vincular chip", "RFID no brinco", Icons.Outlined.Nfc, null, onAbrirVincular))
-                if (perfil.pesagem) add(Atalho("Fotografar", if (fotografadosHoje > 0) "$fotografadosHoje hoje · para a IA" else "fotos para a IA", Icons.Outlined.PhotoCamera, null, onAbrirFotografar))
-                if (perfil.historico) add(Atalho("Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
+                if (pesagemAtiva == null && mostra(AtalhoInicio.PESAR)) add(Atalho("Pesar", "balança + bastão", Icons.Outlined.Scale, "inicio.card.pesagem", onAbrirPesagem))
+                if (mostra(AtalhoInicio.MANEJO)) add(Atalho("Vacinar ou tratar", "vacina, vermífugo, remédio", Icons.Outlined.Vaccines, "inicio.card.manejo", onAbrirManejo))
+                if (mostra(AtalhoInicio.CADASTRAR)) add(Atalho("Cadastrar", "próximo brinco $proximo", Icons.Outlined.Add, null, onCadastrar))
+                if (mostra(AtalhoInicio.MOVER)) add(Atalho("Mover", "trocar estágio ou pasto", Icons.Outlined.SwapHoriz, "inicio.card.mover", onAbrirMover))
+                if (mostra(AtalhoInicio.CONFERIR)) add(Atalho("Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
+                if (mostra(AtalhoInicio.ANOTAR)) add(Atalho("Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
+                if (mostra(AtalhoInicio.VINCULAR)) add(Atalho("Vincular chip", "RFID no brinco", Icons.Outlined.Nfc, null, onAbrirVincular))
+                if (mostra(AtalhoInicio.FOTOGRAFAR)) add(Atalho("Fotografar", if (fotografadosHoje > 0) "$fotografadosHoje hoje · para a IA" else "fotos para a IA", Icons.Outlined.PhotoCamera, null, onAbrirFotografar))
+                if (mostra(AtalhoInicio.HISTORICO)) add(Atalho("Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
                 if (modoDesenvolvedor) add(Atalho("Classificar fotos", "só dev", Icons.Outlined.PhotoCamera, null, onAbrirClassificarFotos))
             }
+            if (atalhos.isNotEmpty()) Text("O que vamos fazer?", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
             atalhos.chunked(2).forEachIndexed { linha, par ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     par.forEachIndexed { k, a ->

@@ -74,7 +74,8 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Os números no topo resumem o rebanho. Os que aparecem em tom de aviso (carência, pesagem antiga) merecem atenção.",
             "Use os quatro atalhos: Manejo sanitário (vacinas, vermífugos e tratamentos), Pesagem, Animais (ver a lista e cadastrar) e Histórico.",
             "Sem internet, tudo o que você cadastra fica salvo no celular e sobe sozinho quando a conexão voltar. Para enviar na hora, toque em Sincronizar.",
-            "No topo ficam os atalhos de Alertas (o número no sino diz quantos pedem atenção) e de Configurações. O quadro com Bastão e Balança mostra se estão conectados; toque nele para abrir Dispositivos."
+            "No topo ficam os atalhos de Alertas (o número no sino diz quantos pedem atenção) e de Configurações. O quadro com Bastão e Balança mostra se estão conectados; toque nele para abrir Dispositivos.",
+            "Em Configurações, Personalizar o app, você escolhe os atalhos desta tela e como funcionam o cadastro, o manejo, as anotações e os sons."
         )
     ),
     ANIMAIS(
@@ -94,7 +95,7 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Se tiver balança conectada, o peso pode vir dela. Sem balança, é só digitar.",
             "Fornecedor novo? Dá para cadastrar ali mesmo, sem sair da tela.",
             "Antes de gravar, o app mostra um resumo para você conferir. Se algo estiver faltando, ele avisa o que é.",
-            "Cadastrando vários seguidos, use Salvar e cadastrar outro: os dados em comum (estágio, origem, raça...) ficam preenchidos.",
+            "Cadastrando vários seguidos, use Salvar e cadastrar outro. Do segundo em diante a tela fica curta: só brinco, RFID, peso e idade. O resto fica igual ao anterior; toque em Mudar para trocar.",
             "Errou o último? Use Desfazer logo depois de cadastrar. Sem internet, o cadastro fica salvo no celular."
         )
     ),
@@ -115,7 +116,7 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Se quiser conferir um estágio inteiro, escolha o estágio primeiro. O app mostra quantos já foram aplicados e quais faltam. Sem estágio, o manejo é avulso.",
             "Escolha o produto do estoque e informe a dose por animal. Vale para todos os animais desta aplicação.",
             "Toque em Pronto, começar a ler e passe o bastão nos brincos (ou digite o brinco e toque em Adicionar).",
-            "O app avisa e bloqueia animal em carência ou de outro estágio, para você não aplicar errado.",
+            "O app bloqueia animal de outro estágio, para você não aplicar errado. Animal em carência entra com um aviso: pode tratar, só não pode vender nem abater.",
             "Terminou? Toque em Finalizar. A aplicação é enviada animal por animal.",
             "Sem internet, a aplicação fica salva no celular e sobe quando a conexão voltar."
         )

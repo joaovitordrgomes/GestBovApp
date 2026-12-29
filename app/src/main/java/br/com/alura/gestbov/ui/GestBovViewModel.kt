@@ -2208,6 +2208,16 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Carência calculada no celular (acabou de aplicar, ou a ficha não respondeu). Só aumenta: um
+     * remédio de 5 dias não encurta a carência de 60 que o animal já tinha. Quem encurta é a base.
+     */
+    private fun estimarCarencia(remotoId: String, ate: String) {
+        val atual = _carencias.value[remotoId]
+        if (atual != null && (atual.isBlank() || atual >= ate.take(10))) return
+        registrarCarencia(remotoId, emCarencia = null, ate = ate)
+    }
+
     // ---------------------------------------------------------------- ficha
 
     private val _ficha = MutableStateFlow(FichaSanitaria())
@@ -2286,8 +2296,11 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 cacheFichas[animal.id] = System.currentTimeMillis() to _ficha.value
             }
             // a lista de animais mostra o selo de carência com o mesmo cálculo da ficha
-            if (detalhe.isSuccess || aplicacoes.isSuccess) {
+            if (detalhe.isSuccess) {
                 registrarCarencia(remotoId, emCarencia = null, ate = _ficha.value.carenciaAte)
+            } else if (aplicacoes.isSuccess) {
+                // só pelas aplicações falta o histórico de fora da fazenda: não pode encurtar
+                _ficha.value.carenciaAte?.let { estimarCarencia(remotoId, it) }
             }
         }
     }
@@ -2364,8 +2377,12 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Registra a aplicação na base (precisa de internet: a baixa no estoque e a
-     * carência são calculadas lá). [onResultado] recebe null quando deu certo.
+     * Registra a aplicação na base (a baixa no estoque e a carência são calculadas lá). Sem
+     * internet, ou com o animal ainda só no celular, vai para a mesma fila do Manejo e sobe
+     * depois. [onResultado] recebe null quando deu certo ou ficou na fila.
+     *
+     * Aplicação que cumpre uma etapa do plano ([etapaId]) ainda precisa de internet: a fila não
+     * guarda a etapa.
      */
     fun aplicarMedicamento(
         animal: Animal,
@@ -2378,17 +2395,31 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         etapaId: String? = null
     ) {
         val remotoId = animal.remotoId
-        if (remotoId == null) {
+        val produto = itensCache[itemId]
+        val podeGuardar = etapaId == null && produto != null
+        if (remotoId == null && !podeGuardar) {
             onResultado("Este animal ainda não subiu para a base. Sincronize com internet antes.")
             return
         }
+        // um código por aplicação: vai no envio e na fila, para a base não registrar duas vezes
+        val chave = novaChaveAplicacao()
+        suspend fun guardarNaFila(talvezEnviada: Boolean): Boolean = produto != null && guardarAplicacao(
+            animal, DadosAplicacao(produto, dose, via = "", loteProduto = null),
+            observacao.orEmpty(), data, chave, talvezEnviada
+        )
         viewModelScope.launch {
+            if (remotoId == null || (podeGuardar && !_online.value)) {
+                onResultado(if (guardarNaFila(talvezEnviada = false)) null else "Não foi possível salvar no aparelho.")
+                return@launch
+            }
             try {
                 api.criarAplicacao(
                     remotoId,
-                    CriarAplicacaoRequest(itemId, dose, data.paraDataApi(), observacao, etapaId)
+                    CriarAplicacaoRequest(
+                        itemId, dose, data.paraDataApi(), observacaoComChave(observacao, chave), etapaId
+                    ),
+                    chave
                 ).garantirSucesso()
-                val produto = itensCache[itemId]
                 val (quando, comHora) = quandoDaAplicacao(data)
                 registrarEventos(
                     listOfNotNull(
@@ -2416,7 +2447,11 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     else e.mensagemDaApi() ?: "A base recusou a aplicação (erro ${e.code()})."
                 )
             } catch (_: Exception) {
-                onResultado("Sem conexão com a base. Confira no histórico do animal se a aplicação entrou antes de tentar de novo.")
+                // a rede caiu no meio: pode ter chegado. A fila confere na base antes de reenviar.
+                onResultado(
+                    if (podeGuardar && guardarNaFila(talvezEnviada = true)) null
+                    else "Sem conexão com a base. Confira no histórico do animal se a aplicação entrou antes de tentar de novo."
+                )
             }
         }
     }
@@ -2514,7 +2549,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                         val dias = dados.item.carenciaDias ?: 0
                         if (dias > 0) {
                             val fim = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dias) }
-                            registrarCarencia(remotoId, emCarencia = null, ate = fim.timeInMillis.paraDataApi())
+                            estimarCarencia(remotoId, fim.timeInMillis.paraDataApi())
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -2560,6 +2595,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         talvezEnviada: Boolean
     ): Boolean {
         val fazendaId = _sessao.value?.fazendaId ?: return false
+        val (quandoEvento, comHora) = quandoDaAplicacao(quando)
         return try {
             db.aplicacaoPendenteDao().inserir(
                 AplicacaoPendente(
@@ -2582,10 +2618,11 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                         "Aplicação de ${dados.item.nome}",
                         listOfNotNull(
                             "${dados.dosePorAnimal.pesoTexto()} ${dados.item.unidadeAplicacao}".trim(),
-                            dados.via,
+                            dados.via.takeIf { it.isNotBlank() },
                             dados.loteProduto?.let { "Lote do produto $it" },
                             "aguardando envio"
-                        ).joinToString(" · ")
+                        ).joinToString(" · "),
+                        quandoEvento, comHora
                     )
                 )
             )
@@ -2593,7 +2630,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             val remotoId = animal.remotoId
             if (dias > 0 && remotoId != null) {
                 val fim = Calendar.getInstance().apply { timeInMillis = quando; add(Calendar.DAY_OF_YEAR, dias) }
-                registrarCarencia(remotoId, emCarencia = null, ate = fim.timeInMillis.paraDataApi())
+                estimarCarencia(remotoId, fim.timeInMillis.paraDataApi())
             }
             descontarSaldoCache(fazendaId, dados.item.id, dados.dosePorAnimal)
             true

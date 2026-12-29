@@ -14,6 +14,11 @@ import kotlin.math.round
  * [toleranciaRelativa] do peso, entre [toleranciaMinimaKg] e [toleranciaMaximaKg]
  * (≈ 3,5 kg num animal de 350 kg). O teto segura o equipamento sem célula (6410/6420).
  *
+ * Não firmou (dez/2026, campo): o peso NÃO fica bloqueado. Com o animal em cima há
+ * [esperaMaximaMs], vale a média do último segundo mesmo balançando. Só espera mais (até
+ * [esperaSubindoMs]) se o peso ainda está mudando muito: é o animal subindo na balança, e pegar
+ * ali gravaria o boi com meio peso.
+ *
  * Quando assenta, devolve o peso UMA vez (média da janela, 1 casa) e fica "travado".
  * Destrava quando o animal sai (peso < [pesoMinimoKg]) ou o peso muda mais que
  * [rearmeKg] (outro animal / ajuste grande). Assim o mesmo boi não é gravado 30 vezes.
@@ -28,6 +33,10 @@ class FiltroEstabilidade(
     private val minimoAmostras: Int = 3,
     private val pesoMinimoKg: Double = 20.0,
     private val rearmeKg: Double = 15.0,
+    private val esperaMaximaMs: Long = 2_000,
+    private val esperaSubindoMs: Long = 4_000,
+    /** Acima disso é defeito da balança: só trava se firmar (e a tela avisa). */
+    private val pesoMaximoKg: Double = 2_000.0,
     private val agora: () -> Long = System::currentTimeMillis
 ) {
     private class Amostra(val kg: Double, val t: Long)
@@ -64,6 +73,10 @@ class FiltroEstabilidade(
         menores.clear()
     }
 
+    /** Desde quando o animal atual está em cima, e o que a balança mandou no último segundo. */
+    private var emCimaDesde: Long? = null
+    private val ultimoSegundo = ArrayDeque<Amostra>()
+
     private fun faixaKg(): Double = maiores.first().kg - menores.first().kg
 
     /** Peso em que travou, ou null se está medindo/vazia. */
@@ -72,33 +85,29 @@ class FiltroEstabilidade(
 
     val travado: Boolean get() = pesoTravado != null
 
-    /**
-     * Para o visor: a leitura ATUAL [kg] está parada no peso em que travou?
-     * (`travado` fica true até o peso mudar [rearmeKg]; isso enganava a tela
-     * mostrando "estável" enquanto o peso ainda subia alguns kg.)
-     */
-    fun estavelPara(kg: Double): Boolean =
-        pesoTravado?.let { abs(kg - it) <= toleranciaPara(it) } == true
-
     /** Devolve o peso estável uma vez por pesagem; null no resto do tempo. */
     fun alimentar(kg: Double): Double? {
         val t = agora()
 
         pesoTravado?.let { travadoKg ->
             if (kg < pesoMinimoKg || abs(kg - travadoKg) > rearmeKg) {
-                pesoTravado = null
-                limparJanela()
+                limpar()
             } else {
                 return null // mesmo animal ainda em cima: não repete
             }
         }
 
         if (kg < pesoMinimoKg) { // balança vazia/ruído de zero
-            limparJanela()
+            limpar()
             return null
         }
 
-        adicionar(Amostra(kg, t))
+        val amostra = Amostra(kg, t)
+        val desde = emCimaDesde ?: t.also { emCimaDesde = it }
+        ultimoSegundo.addLast(amostra)
+        while (t - ultimoSegundo.first().t > duracaoMs) ultimoSegundo.removeFirst()
+
+        adicionar(amostra)
         // tira as amostras mais antigas até o que sobrou caber na tolerância
         val tolerancia = toleranciaPara(kg)
         while (janela.size > 1 && faixaKg() > tolerancia) {
@@ -106,17 +115,32 @@ class FiltroEstabilidade(
         }
 
         if (janela.size >= minimoAmostras && janela.last().t - janela.first().t >= duracaoMs) {
-            val valor = round(janela.map { it.kg }.average() * 10) / 10
-            pesoTravado = valor
-            limparJanela()
-            return valor
+            return travar(janela)
+        }
+
+        // não firmou: pega assim mesmo, sem prender o manejo
+        val emCima = t - desde
+        val subindo = ultimoSegundo.maxOf { it.kg } - ultimoSegundo.minOf { it.kg } > rearmeKg
+        if (kg <= pesoMaximoKg && ultimoSegundo.size >= minimoAmostras &&
+            emCima >= (if (subindo) esperaSubindoMs else esperaMaximaMs)
+        ) {
+            return travar(ultimoSegundo)
         }
         return null
+    }
+
+    private fun travar(amostras: Collection<Amostra>): Double {
+        val valor = round(amostras.map { it.kg }.average() * 10) / 10
+        limpar()
+        pesoTravado = valor
+        return valor
     }
 
     /** Ao reconectar: o que ficou da conexão anterior não vale mais. */
     fun limpar() {
         limparJanela()
+        ultimoSegundo.clear()
+        emCimaDesde = null
         pesoTravado = null
     }
 }

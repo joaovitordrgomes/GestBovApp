@@ -39,7 +39,8 @@ import java.util.UUID
 data class PesoAoVivo(
     val kg: Double,
     val status: String,
-    val estavel: Boolean,
+    /** O peso deste animal já pode ser usado (firmou ou deu o tempo de espera). */
+    val pronto: Boolean,
     val em: Long = System.currentTimeMillis()
 )
 
@@ -181,7 +182,7 @@ class BalancaBluetooth(
                         _ultimaComunicacao.value = System.currentTimeMillis()
                         val estavel = filtro.alimentar(leitura.kg)
                         if (isActive) {
-                            _aoVivo.value = PesoAoVivo(leitura.kg, leitura.status, filtro.estavelPara(leitura.kg))
+                            _aoVivo.value = PesoAoVivo(leitura.kg, leitura.status, filtro.travado)
                         }
                         if (estavel != null) _pesosEstaveis.tryEmit(estavel)
                     }

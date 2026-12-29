@@ -131,6 +131,13 @@ const val PESO_MAXIMO_KG = 2_000.0
 /** Maior dose aceita numa aplicação (na unidade do produto). */
 const val DOSE_MAXIMA = 10_000.0
 
+/**
+ * Teclado para digitar um brinco: números (teclas grandes, melhor com luva). Se a fazenda tiver
+ * algum brinco com letra (cadastrado pelo site), volta o teclado comum.
+ */
+fun List<br.com.alura.gestbov.data.Animal>.tecladoDeBrinco(): KeyboardType =
+    if (any { a -> a.brinco.any { it.isLetter() } }) KeyboardType.Text else KeyboardType.Number
+
 /** Maior quantidade de dígitos de um brinco (SISBOV tem 15). */
 const val BRINCO_MAX_DIGITOS = 20
 

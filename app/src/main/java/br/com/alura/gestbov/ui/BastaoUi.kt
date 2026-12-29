@@ -130,7 +130,7 @@ fun OuvirBastao(
             when (classificar?.invoke(codigo)) {
                 true -> feedback.cadastrado()
                 false -> feedback.novo()
-                null -> haptico.performHapticFeedback(HapticFeedbackType.LongPress) // peão sente que leu
+                null -> if (Aparencia.vibrarLeitura) haptico.performHapticFeedback(HapticFeedbackType.LongPress) // peão sente que leu
             }
             callback(codigo)
         }
@@ -149,13 +149,13 @@ class FeedbackLeitura internal constructor(
     private val repetir: (suspend () -> Unit) -> Unit
 ) {
     fun cadastrado() {
-        runCatching { tom?.startTone(ToneGenerator.TONE_PROP_ACK, 150) }
+        if (Aparencia.somLeitura) runCatching { tom?.startTone(ToneGenerator.TONE_PROP_ACK, 150) }
         vibrar()
     }
 
     /** Erro (comando de voz que não deu): tom de erro + 2 vibrações. */
     fun erro() {
-        runCatching { tom?.startTone(ToneGenerator.TONE_SUP_ERROR, 450) }
+        if (Aparencia.somLeitura) runCatching { tom?.startTone(ToneGenerator.TONE_SUP_ERROR, 450) }
         vibrar()
         repetir {
             delay(250)
@@ -165,11 +165,11 @@ class FeedbackLeitura internal constructor(
 
     /** Microfone ligou/desligou: um bipe curto. */
     fun aviso() {
-        runCatching { tom?.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
+        if (Aparencia.somLeitura) runCatching { tom?.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
     }
 
     fun novo() {
-        runCatching { tom?.startTone(ToneGenerator.TONE_PROP_BEEP2, 350) }
+        if (Aparencia.somLeitura) runCatching { tom?.startTone(ToneGenerator.TONE_PROP_BEEP2, 350) }
         vibrar()
         repetir {
             delay(180)
@@ -192,7 +192,7 @@ fun rememberFeedbackLeitura(): FeedbackLeitura {
             vibrar = {
                 // FLAG_IGNORE_VIEW_SETTING: vibra mesmo se a View desligou o háptico
                 @Suppress("DEPRECATION")
-                view.performHapticFeedback(
+                if (Aparencia.vibrarLeitura) view.performHapticFeedback(
                     HapticFeedbackConstants.LONG_PRESS,
                     HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
                 )

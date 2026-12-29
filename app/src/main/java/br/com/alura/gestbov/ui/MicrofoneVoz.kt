@@ -222,6 +222,8 @@ private fun temMicrofone(c: Context): Boolean =
 @Composable
 fun BotaoVoz(microfone: MicrofoneVoz, modifier: Modifier = Modifier) {
     val ligado = microfone.ligado
+    // tirado em Configurações; se o microfone estiver ligado, fica para poder desligar
+    if (!br.com.alura.gestbov.ui.theme.Aparencia.botaoVoz && !ligado) return
     ExtendedFloatingActionButton(
         onClick = { microfone.alternar() },
         modifier = modifier.semantics {

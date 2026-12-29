@@ -53,6 +53,9 @@ private fun mensagemDoCodigo(codigo: String?): String? = when (codigo) {
     else -> null
 }
 
+/** A base entendeu quem é, mas o cargo não pode fazer isto: tentar de novo não resolve. */
+fun HttpException.cargoNaoPode(): Boolean = code() == 403 && !pareceSessao()
+
 /**
  * 403 que fala de login (o FastAPI manda "Not authenticated" sem o token) é sessão, não cargo:
  * entrar de novo resolve. Os outros 403 da base são falta de permissão do cargo.

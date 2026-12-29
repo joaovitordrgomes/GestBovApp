@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Sensors
@@ -71,6 +72,8 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -158,6 +161,7 @@ fun TelaInicialScreen(
     onAbrirManejo: () -> Unit,
     onAbrirPesagem: () -> Unit,
     onAbrirHistorico: () -> Unit,
+    onAbrirPainel: () -> Unit = {},
     onAbrirConferencia: () -> Unit = {},
     onAbrirMover: () -> Unit = {},
     onAbrirAnotacoes: () -> Unit = {},
@@ -280,6 +284,7 @@ fun TelaInicialScreen(
             onAbrirManejo = onAbrirManejo,
             onAbrirPesagem = onAbrirPesagem,
             onAbrirHistorico = onAbrirHistorico,
+            onAbrirPainel = onAbrirPainel,
             onAbrirConferencia = onAbrirConferencia,
             onAbrirMover = onAbrirMover,
             onAbrirAnotacoes = onAbrirAnotacoes,
@@ -443,6 +448,7 @@ fun Conteudo(
     onAbrirManejo: () -> Unit = {},
     onAbrirPesagem: () -> Unit = {},
     onAbrirHistorico: () -> Unit = {},
+    onAbrirPainel: () -> Unit = {},
     onAbrirConferencia: () -> Unit = {},
     onAbrirMover: () -> Unit = {},
     onAbrirAnotacoes: () -> Unit = {},
@@ -615,39 +621,59 @@ fun Conteudo(
             }
 
             // ------------------------------------------------ atalhos
-            data class Atalho(val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)
+            data class Atalho(val tipo: AtalhoInicio?, val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)
             // o cargo decide o que existe; o usuário escolhe o que aparece (Configurações). No tour, tudo.
             fun mostra(a: AtalhoInicio) = a.permitido(perfil) && (noTour || a.escolhido)
             val atalhos = buildList {
-                if (pesagemAtiva == null && mostra(AtalhoInicio.PESAR)) add(Atalho("Pesar", "balança + bastão", Icons.Outlined.Scale, "inicio.card.pesagem", onAbrirPesagem))
-                if (mostra(AtalhoInicio.MANEJO)) add(Atalho("Vacinar ou tratar", "vacina, vermífugo, remédio", Icons.Outlined.Vaccines, "inicio.card.manejo", onAbrirManejo))
-                if (mostra(AtalhoInicio.CADASTRAR)) add(Atalho("Cadastrar", "próximo brinco $proximo", Icons.Outlined.Add, null, onCadastrar))
-                if (mostra(AtalhoInicio.MOVER)) add(Atalho("Mover", "trocar estágio ou pasto", Icons.Outlined.SwapHoriz, "inicio.card.mover", onAbrirMover))
-                if (mostra(AtalhoInicio.CONFERIR)) add(Atalho("Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
-                if (mostra(AtalhoInicio.ANOTAR)) add(Atalho("Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
-                if (mostra(AtalhoInicio.VINCULAR)) add(Atalho("Vincular chip", "RFID no brinco", Icons.Outlined.Nfc, null, onAbrirVincular))
-                if (mostra(AtalhoInicio.FOTOGRAFAR)) add(Atalho("Fotografar", if (fotografadosHoje > 0) "$fotografadosHoje hoje · para a IA" else "fotos para a IA", Icons.Outlined.PhotoCamera, null, onAbrirFotografar))
-                if (mostra(AtalhoInicio.HISTORICO)) add(Atalho("Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
-                if (modoDesenvolvedor) add(Atalho("Classificar fotos", "só dev", Icons.Outlined.PhotoCamera, null, onAbrirClassificarFotos))
+                if (pesagemAtiva == null && mostra(AtalhoInicio.PESAR)) add(Atalho(AtalhoInicio.PESAR, "Pesar", "balança + bastão", Icons.Outlined.Scale, "inicio.card.pesagem", onAbrirPesagem))
+                if (mostra(AtalhoInicio.MANEJO)) add(Atalho(AtalhoInicio.MANEJO, "Vacinar ou tratar", "vacina, vermífugo, remédio", Icons.Outlined.Vaccines, "inicio.card.manejo", onAbrirManejo))
+                if (mostra(AtalhoInicio.CADASTRAR)) add(Atalho(AtalhoInicio.CADASTRAR, "Cadastrar", "próximo brinco $proximo", Icons.Outlined.Add, null, onCadastrar))
+                if (mostra(AtalhoInicio.PAINEL)) add(Atalho(AtalhoInicio.PAINEL, "Painel", "lotes, custo e lucro", Icons.Outlined.BarChart, null, onAbrirPainel))
+                if (mostra(AtalhoInicio.MOVER)) add(Atalho(AtalhoInicio.MOVER, "Mover", "trocar estágio ou pasto", Icons.Outlined.SwapHoriz, "inicio.card.mover", onAbrirMover))
+                if (mostra(AtalhoInicio.CONFERIR)) add(Atalho(AtalhoInicio.CONFERIR, "Conferir curral", "quem passou e quem falta", Icons.Outlined.FactCheck, "inicio.card.conferencia", onAbrirConferencia))
+                if (mostra(AtalhoInicio.ANOTAR)) add(Atalho(AtalhoInicio.ANOTAR, "Anotar", "mancando, bicheira…", Icons.Outlined.EditNote, "inicio.card.anotacoes", onAbrirAnotacoes))
+                if (mostra(AtalhoInicio.VINCULAR)) add(Atalho(AtalhoInicio.VINCULAR, "Vincular chip", "RFID no brinco", Icons.Outlined.Nfc, null, onAbrirVincular))
+                if (mostra(AtalhoInicio.FOTOGRAFAR)) add(Atalho(AtalhoInicio.FOTOGRAFAR, "Fotografar", if (fotografadosHoje > 0) "$fotografadosHoje hoje · para a IA" else "fotos para a IA", Icons.Outlined.PhotoCamera, null, onAbrirFotografar))
+                if (mostra(AtalhoInicio.HISTORICO)) add(Atalho(AtalhoInicio.HISTORICO, "Histórico", "manejos e pesagens", Icons.Outlined.History, "inicio.card.historico", onAbrirHistorico))
+                if (modoDesenvolvedor) add(Atalho(null, "Classificar fotos", "só dev", Icons.Outlined.PhotoCamera, null, onAbrirClassificarFotos))
             }
             if (atalhos.isNotEmpty()) Text("O que vamos fazer?", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-            atalhos.chunked(2).forEachIndexed { linha, par ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    par.forEachIndexed { k, a ->
-                        CartaoAtalho(
-                            titulo = a.titulo,
-                            apoio = a.apoio,
-                            icone = a.icone,
-                            destaque = linha == 0 && k == 0,
-                            onClick = a.onClick,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .then(if (a.alvo != null) Modifier.alvoTour(a.alvo) else Modifier)
-                        )
+            // peão: só os que ele mais usa, grandes; o resto a um toque, em "Mais" (no tour, tudo à vista)
+            val hoje = br.com.alura.gestbov.ui.diaLocal(System.currentTimeMillis())
+            val enxuto = perfil == br.com.alura.gestbov.ui.PerfilTelas.CAMPO && !noTour
+            val principais = if (!enxuto) null else br.com.alura.gestbov.ui.atalhosPrincipais(
+                AtalhoInicio.entries.filter { mostra(it) }, br.com.alura.gestbov.ui.UsoAtalhos.uso, hoje
+            )
+            val (naFrente, noMais) = atalhos.partition { principais == null || it.tipo in principais }
+            var maisAberto by remember { mutableStateOf(false) }
+
+            @Composable
+            fun Grade(lista: List<Atalho>, grande: Boolean, comDestaque: Boolean) {
+                lista.chunked(2).forEachIndexed { linha, par ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        par.forEachIndexed { k, a ->
+                            CartaoAtalho(
+                                titulo = a.titulo,
+                                apoio = a.apoio,
+                                icone = a.icone,
+                                destaque = comDestaque && linha == 0 && k == 0,
+                                grande = grande,
+                                onClick = a.onClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .then(if (a.alvo != null) Modifier.alvoTour(a.alvo) else Modifier)
+                            )
+                        }
+                        // sobrou um: nos grandes ele ocupa a linha toda
+                        if (par.size == 1 && !grande) Spacer(Modifier.weight(1f))
                     }
-                    if (par.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
+            Grade(naFrente, grande = principais != null, comDestaque = true)
+            if (noMais.isNotEmpty()) {
+                BotaoMais(noMais.joinToString(", ") { it.titulo }, aberto = maisAberto) { maisAberto = !maisAberto }
+                if (maisAberto) Grade(noMais, grande = false, comDestaque = false)
             }
 
             // ------------------------------------------------ gerente: rebanho e o que pede atenção
@@ -777,30 +803,60 @@ private fun CartaoAtalho(
     icone: ImageVector,
     destaque: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Início do peão: poucos atalhos, então cada um pode ser bem maior (luva, sol). */
+    grande: Boolean = false
 ) {
     val forma = RoundedCornerShape(22.dp)
     val fundo = if (destaque) PrimaryGreen else Surface
     Column(
         modifier
-            .heightIn(min = 128.dp)
+            .heightIn(min = if (grande) 144.dp else 128.dp)
             .background(fundo, forma)
             .then(if (destaque) Modifier else Modifier.border(1.dp, Border, forma))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        // os 4 grandes têm que caber na tela sem rolar
+        verticalArrangement = Arrangement.spacedBy(if (grande) 4.dp else 10.dp)
     ) {
         Box(
             Modifier
-                .size(48.dp)
+                .size(if (grande) 52.dp else 48.dp)
                 .background(if (destaque) Color.White.copy(alpha = 0.18f) else SageSurface, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icone, contentDescription = null, tint = if (destaque) Color.White else AccentIcon, modifier = Modifier.size(26.dp))
+            Icon(icone, contentDescription = null, tint = if (destaque) Color.White else AccentIcon, modifier = Modifier.size(if (grande) 30.dp else 26.dp))
         }
         Spacer(Modifier.weight(1f))
-        Text(titulo, style = MaterialTheme.typography.titleMedium, fontSize = spLimitado(17f, 1.25f), color = if (destaque) Color.White else TextPrimary)
+        Text(titulo, style = MaterialTheme.typography.titleMedium, fontSize = spLimitado(if (grande) 20f else 17f, 1.25f), color = if (destaque) Color.White else TextPrimary)
         Text(apoio, style = MaterialTheme.typography.bodySmall, color = if (destaque) SageGreen else TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Abre os atalhos menos usados do peão. O resumo já diz o que tem dentro, sem precisar abrir. */
+@Composable
+private fun BotaoMais(resumo: String, aberto: Boolean, onClick: () -> Unit) {
+    val forma = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .background(Surface, forma)
+            .border(1.dp, Border, forma)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(if (aberto) "Menos" else "Mais", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            if (!aberto) Text(resumo, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(
+            if (aberto) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            contentDescription = null,
+            tint = AccentText
+        )
     }
 }
 

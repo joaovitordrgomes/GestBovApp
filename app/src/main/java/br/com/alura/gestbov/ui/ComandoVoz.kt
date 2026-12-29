@@ -200,6 +200,19 @@ internal fun lerNumero(t: List<String>, inicio: Int): Pair<String, Int>? {
     return texto to (i - inicio)
 }
 
+private val CENTENA_COLADA = Regex("([1-9])0([1-9]\\d)")
+
+/**
+ * "Trezentos e cinquenta" às vezes chega como 3050 (300 e 50 colados). Só mexe em número acima do
+ * peso máximo, que não valeria mesmo: 3050 vira 350, e 1050 continua 1050.
+ */
+internal fun pesoFalado(numero: String): Double? {
+    val kg = numero.replace(',', '.').toDoubleOrNull() ?: return null
+    if (kg <= PESO_MAXIMO_KG) return kg
+    val (centena, resto) = CENTENA_COLADA.matchEntire(numero)?.destructured ?: return kg
+    return (centena + resto).toDouble()
+}
+
 /** Um inteiro curto, para datas: um token de dígitos, ou palavras ("quinze", "vinte e cinco"). */
 private fun lerInteiroCurto(t: List<String>, inicio: Int): Pair<Int, Int>? {
     if (inicio >= t.size) return null
@@ -377,7 +390,7 @@ private fun lerCampo(campo: CampoVoz, v: List<String>, op: OpcoesVoz, original: 
         }
         CampoVoz.PESO -> {
             val n = lerNumero(v, 0) ?: return erro("Não peguei o peso. Fale, por exemplo: peso 350.", 0)
-            val kg = n.first.replace(',', '.').toDoubleOrNull()
+            val kg = pesoFalado(n.first)
             var usados = n.second
             if (usados < v.size && v[usados] in setOf("kg", "quilos", "quilo", "kilos", "kilo")) usados++
             when {

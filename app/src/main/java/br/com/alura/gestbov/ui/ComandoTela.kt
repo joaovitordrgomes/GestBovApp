@@ -72,7 +72,7 @@ fun interpretarComandoTela(fala: String, palavras: List<String> = emptyList()): 
                 }
                 GatilhoTela.PESO -> {
                     val n = lerNumero(t, i)
-                    val kg = n?.first?.replace(',', '.')?.toDoubleOrNull()
+                    val kg = n?.let { pesoFalado(it.first) }
                     when {
                         n == null || kg == null -> saida += ComandoTela.Erro("Não peguei o peso. Fale, por exemplo: peso 350.")
                         kg < 10 || kg > PESO_MAXIMO_KG -> { saida += ComandoTela.Erro("Peso de ${n.first} quilos não dá. Confira."); i += n.second }

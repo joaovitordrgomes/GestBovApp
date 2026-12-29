@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.speech.RecognitionListener
@@ -39,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import br.com.alura.gestbov.ui.caderneta.CorAcao
 import br.com.alura.gestbov.ui.caderneta.CorSobreAcao
+import br.com.alura.gestbov.ui.theme.Aparencia
 import br.com.alura.gestbov.ui.theme.WarningBg
 import br.com.alura.gestbov.ui.theme.WarningText
 import kotlinx.coroutines.Job
@@ -53,6 +55,8 @@ import kotlinx.coroutines.launch
  * Silêncio e barulho sem fala não são erro: ele só volta a ouvir, sem som. Erros de verdade
  * (sem permissão, sem o português offline e sem internet) desligam o microfone e avisam em
  * [erro], para a tela tocar o alerta.
+ *
+ * Do Android 13 em diante o microfone não fecha entre uma frase e outra (EscutaContinua.kt).
  */
 class MicrofoneVoz internal constructor() {
     /** O peão ligou o microfone (fica ligado entre uma frase e outra). */
@@ -67,14 +71,25 @@ class MicrofoneVoz internal constructor() {
 
     internal var aoLigar: () -> Unit = {}
     internal var aoDesligar: () -> Unit = {}
+    @Volatile
     internal var pausaAte = 0L
+    internal var continua = false
 
     fun alternar() = if (ligado) desligar() else aoLigar()
     fun desligar() = aoDesligar()
 
-    /** Não ouvir por [ms] (enquanto o app fala ou apita, para não ouvir a si mesmo). */
+    /**
+     * Não ouvir por [ms] (enquanto o app fala ou apita, para não ouvir a si mesmo). Com o narrador
+     * desligado o app só apita: esperar o tempo da fala deixava o microfone surdo à toa. Na escuta
+     * contínua nem o bipe precisa: calar o microfone comia o começo da frase seguinte.
+     */
     fun pausar(ms: Long) {
-        pausaAte = maxOf(pausaAte, SystemClock.elapsedRealtime() + ms)
+        val espera = when {
+            Aparencia.falarPesagem -> ms
+            continua -> return
+            else -> minOf(ms, ESPERA_DO_BIPE_MS)
+        }
+        pausaAte = maxOf(pausaAte, SystemClock.elapsedRealtime() + espera)
     }
 }
 
@@ -85,6 +100,11 @@ private const val ERRO_IDIOMA_INDISPONIVEL = 13 // ERROR_LANGUAGE_UNAVAILABLE (A
 
 /** Depois de tantos erros seguidos (que não são silêncio) o microfone desliga e avisa. */
 private const val MAXIMO_ERROS_SEGUIDOS = 5
+
+private const val ESPERA_DO_BIPE_MS = 300L
+
+/** Sessão contínua que acaba antes disto sem ouvir nada conta como erro. */
+private const val SESSAO_CURTA_MS = 1_500L
 
 @Composable
 fun rememberMicrofoneVoz(onTexto: (List<String>) -> Unit): MicrofoneVoz {
@@ -104,14 +124,24 @@ fun rememberMicrofoneVoz(onTexto: (List<String>) -> Unit): MicrofoneVoz {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             // frase com pausa no meio ("brinco 422 ... peso 350") não corta tão cedo
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_500L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
     }
 
+    var escuta by remember { mutableStateOf<EscutaContinua?>(null) }
+    var sessaoDesde by remember { mutableStateOf(0L) }
+
+    fun pararEscuta() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) escuta?.parar()
+        escuta = null
+        estado.continua = false
+    }
+
     fun parar(motivo: String?) {
         reinicio?.cancel()
+        pararEscuta()
         estado.ligado = false
         estado.ouvindo = false
         runCatching { reconhecedor?.cancel() }
@@ -130,18 +160,77 @@ fun rememberMicrofoneVoz(onTexto: (List<String>) -> Unit): MicrofoneVoz {
         }
     }
 
+    /** Uma sessão que acompanha o microfone aberto. O que foi dito entre as duas está na fila. */
+    fun sessaoContinua(espera: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        reinicio?.cancel()
+        reinicio = escopo.launch {
+            delay(espera)
+            val e = escuta ?: return@launch
+            if (!estado.ligado) return@launch
+            sessaoDesde = SystemClock.elapsedRealtime()
+            runCatching { reconhecedor?.cancel(); reconhecedor?.startListening(e.novaSessao(intent)) }
+                .onFailure { sessaoContinua(1_000) }
+        }
+    }
+
+    fun seguirDoJeitoComum() {
+        pararEscuta()
+        errosSeguidos = 0
+        if (estado.ligado) ouvirDeNovo(300)
+    }
+
+    /** A sessão contínua acabou (sozinha ou por erro): começa outra, ou desiste se nem dura. */
+    fun sessaoAcabou() {
+        val curta = SystemClock.elapsedRealtime() - sessaoDesde < SESSAO_CURTA_MS
+        errosSeguidos = if (curta) errosSeguidos + 1 else 0
+        if (errosSeguidos >= 3) {
+            ModoEscuta.recusado = true
+            seguirDoJeitoComum()
+        } else sessaoContinua(if (curta) 500 else 0)
+    }
+
+    fun ligarContinua(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !ModoEscuta.serve) return false
+        val nova = EscutaContinua(
+            pausaAte = { estado.pausaAte },
+            aoFalhar = { recusou ->
+                escopo.launch {
+                    if (recusou) ModoEscuta.recusado = true
+                    if (escuta != null) seguirDoJeitoComum()
+                }
+            }
+        )
+        if (!nova.iniciar()) return false
+        escuta = nova
+        estado.continua = true
+        estado.ouvindo = true
+        sessaoContinua(0)
+        return true
+    }
+
     DisposableEffect(reconhecedor) {
         reconhecedor?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { estado.ouvindo = true }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { estado.ouvindo = false }
+            override fun onEndOfSpeech() { if (escuta == null) estado.ouvindo = false }
+            override fun onSegmentResults(segmentResults: Bundle) {
+                errosSeguidos = 0
+                val textos = segmentResults.textos()
+                if (estado.ligado && textos.isNotEmpty()) aoTexto(textos)
+            }
+            override fun onEndOfSegmentedSession() { if (estado.ligado && escuta != null) sessaoAcabou() }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
             override fun onError(error: Int) {
-                estado.ouvindo = false
+                if (escuta == null) estado.ouvindo = false
                 if (!estado.ligado) return
+                if (escuta != null && error !in ERROS_QUE_DESLIGAM) {
+                    sessaoAcabou()
+                    return
+                }
                 when (error) {
                     // silêncio ou barulho sem fala: só volta a ouvir, sem som
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
@@ -168,15 +257,21 @@ fun rememberMicrofoneVoz(onTexto: (List<String>) -> Unit): MicrofoneVoz {
                 }
             }
             override fun onResults(results: Bundle?) {
+                val textos = results.textos()
+                if (escuta != null) {
+                    if (estado.ligado && textos.isNotEmpty()) aoTexto(textos)
+                    if (estado.ligado) sessaoAcabou()
+                    return
+                }
                 estado.ouvindo = false
                 errosSeguidos = 0
-                val textos = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
                 if (textos.isNotEmpty()) aoTexto(textos)
                 if (estado.ligado) ouvirDeNovo(300)
             }
         })
         onDispose {
             reinicio?.cancel()
+            pararEscuta()
             view.keepScreenOn = false
             runCatching { reconhecedor?.destroy() }
         }
@@ -202,7 +297,7 @@ fun rememberMicrofoneVoz(onTexto: (List<String>) -> Unit): MicrofoneVoz {
         estado.ligado = true
         // a tela não apaga enquanto o microfone estiver ligado (o peão longe do celular)
         view.keepScreenOn = true
-        ouvirDeNovo(0)
+        if (!ligarContinua()) ouvirDeNovo(0)
     }
 
     val pedirPermissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -214,6 +309,14 @@ fun rememberMicrofoneVoz(onTexto: (List<String>) -> Unit): MicrofoneVoz {
     estado.aoDesligar = { parar(null) }
     return estado
 }
+
+private val ERROS_QUE_DESLIGAM = setOf(
+    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_NETWORK,
+    SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, ERRO_IDIOMA, ERRO_IDIOMA_INDISPONIVEL
+)
+
+private fun Bundle?.textos(): List<String> =
+    this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
 
 private fun temMicrofone(c: Context): Boolean =
     ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

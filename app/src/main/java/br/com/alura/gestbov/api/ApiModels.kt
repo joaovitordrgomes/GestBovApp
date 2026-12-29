@@ -290,5 +290,14 @@ data class FotosSemPosicaoResponse(
 /** Body do PATCH: um dos códigos de [br.com.alura.gestbov.data.PosicaoFoto]. */
 data class MarcarPosicaoRequest(val posicao: String)
 
+/**
+ * POST /animais/transferir-lote. O pasto vem junto, do lote novo. É a rota que o operador pode
+ * usar: trocar o lote pelo PATCH é edição, e a base recusa para ele.
+ */
+data class TransferirLoteRequest(
+    @SerializedName("animal_ids") val animalIds: List<String>,
+    @SerializedName("lote_destino_id") val loteDestinoId: String
+)
+
 /** POST /animais/{id}/associar-rfid. */
 data class AssociarRfidRequest(val rfid: String)

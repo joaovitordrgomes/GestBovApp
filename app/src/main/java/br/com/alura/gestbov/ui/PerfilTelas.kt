@@ -20,6 +20,7 @@ import br.com.alura.gestbov.ui.theme.Aparencia
  * | Histórico              |  ✓  |  ✓  |     |
  * | Alertas (sino)         |  ✓  |  ✓  |     |
  * | Resumo do rebanho/dia  |  ✓  |  ✓  |     |
+ * | Painel e contas do lote|  ✓  |     |     |
  *
  * Cargo desconhecido ou vazio = Completo (não esconde nada de quem pode precisar).
  * Isto só arruma a tela: o que cada cargo pode GRAVAR quem decide é o servidor.
@@ -40,6 +41,8 @@ enum class PerfilTelas(val rotulo: String) {
     val historico: Boolean get() = this != CAMPO
     val alertas: Boolean get() = this != CAMPO
     val resumo: Boolean get() = this != CAMPO
+    /** Quem pode abrir. Os valores em R$ quem libera é a base (admin e gerente). */
+    val painel: Boolean get() = this == COMPLETO
 }
 
 /** Perfil que o cargo do login tem de verdade. */

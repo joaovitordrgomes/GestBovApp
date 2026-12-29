@@ -14,6 +14,14 @@ class ComandoTelaTest {
         assertEquals(listOf(ComandoTela.Brinco("422"), ComandoTela.PegarPeso), ouvir("brinco 422 pegar o peso"))
     }
 
+    @Test fun centenaColadaNoPeso() {
+        assertEquals(listOf(ComandoTela.Peso(350.0)), ouvir("peso 3050"))
+        assertEquals(listOf(ComandoTela.Peso(487.0)), ouvir("peso 4087 kg"))
+        assertEquals(listOf(ComandoTela.Peso(1050.0)), ouvir("peso 1050"))
+        assertTrue(ouvir("peso 3500").single() is ComandoTela.Erro)
+        assertEquals(listOf(ComandoTela.Brinco("3050")), ouvir("brinco 3050"))
+    }
+
     @Test fun acoes() {
         assertEquals(listOf(ComandoTela.Desfazer), ouvir("desfazer"))
         assertEquals(listOf(ComandoTela.Finalizar), ouvir("finalizar"))

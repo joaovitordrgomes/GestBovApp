@@ -118,6 +118,8 @@ import br.com.alura.gestbov.data.EnviadorEdicao
 import br.com.alura.gestbov.data.FilaEdicoes
 import br.com.alura.gestbov.data.TransferenciaPendente
 import br.com.alura.gestbov.data.EnviadorTransferencia
+import br.com.alura.gestbov.api.TransferirLoteRequest
+import br.com.alura.gestbov.api.cargoNaoPode
 import br.com.alura.gestbov.api.AtualizarAnimalRequest
 import br.com.alura.gestbov.api.GestBovApi
 
@@ -292,13 +294,22 @@ class EnvioPendentes(
             dao = db.transferenciaPendenteDao(),
             buscarAnimal = { db.animalDao().porId(it) },
             enviador = EnviadorTransferencia { remotoId, lote, pasto ->
-                // PATCH só com o que muda (o Gson não manda os campos nulos): não desfaz o que
-                // alguém tenha editado no site nesse meio tempo
                 val loteId = lote?.let { resolvedor.lote(it) }
                 val pastoId = pasto?.let { resolvedor.pasto(it) }
-                if (loteId != null || pastoId != null) {
-                    api.atualizarAnimal(remotoId, AtualizarAnimalRequest(loteId = loteId, pastoId = pastoId))
-                        .garantirSucesso()
+                if (loteId != null) {
+                    api.transferirLote(TransferirLoteRequest(listOf(remotoId), loteId)).garantirSucesso()
+                }
+                // o pasto escolhido vem depois, porque a troca de estágio põe o pasto do estágio novo.
+                // PATCH só com ele: não desfaz o que alguém tenha editado no site nesse meio tempo
+                if (pastoId != null) try {
+                    api.atualizarAnimal(remotoId, AtualizarAnimalRequest(pastoId = pastoId)).garantirSucesso()
+                } catch (e: HttpException) {
+                    // sem isto a troca ficaria na fila para sempre, travando as outras
+                    if (e.cargoNaoPode()) throw RecusaLocal(
+                        if (loteId != null) "o estágio foi trocado, mas seu cargo não pode escolher o pasto"
+                        else "seu cargo não pode trocar só o pasto"
+                    )
+                    throw e
                 }
             },
             aoRecusar = { t, motivo ->

@@ -12,8 +12,8 @@ class AtalhoInicioTest {
     fun gerenteTemTodos() = assertEquals(AtalhoInicio.entries.toSet(), de(PerfilTelas.COMPLETO))
 
     @Test
-    fun peaoNaoTemHistorico() =
-        assertEquals(AtalhoInicio.entries.toSet() - AtalhoInicio.HISTORICO, de(PerfilTelas.CAMPO))
+    fun peaoNaoTemHistoricoNemPainel() =
+        assertEquals(AtalhoInicio.entries.toSet() - AtalhoInicio.HISTORICO - AtalhoInicio.PAINEL, de(PerfilTelas.CAMPO))
 
     @Test
     fun veterinarioNaoPesaNemCadastraNemMove() = assertEquals(

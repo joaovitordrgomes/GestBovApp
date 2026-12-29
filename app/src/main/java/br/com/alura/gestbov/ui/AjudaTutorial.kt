@@ -75,6 +75,7 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Use os quatro atalhos: Manejo sanitário (vacinas, vermífugos e tratamentos), Pesagem, Animais (ver a lista e cadastrar) e Histórico.",
             "Sem internet, tudo o que você cadastra fica salvo no celular e sobe sozinho quando a conexão voltar. Para enviar na hora, toque em Sincronizar.",
             "No topo ficam os atalhos de Alertas (o número no sino diz quantos pedem atenção) e de Configurações. O quadro com Bastão e Balança mostra se estão conectados; toque nele para abrir Dispositivos.",
+            "No login do peão ficam grandes só os 4 atalhos que ele mais usa. Os outros estão em Mais.",
             "Em Configurações, Personalizar o app, você escolhe os atalhos desta tela e como funcionam o cadastro, o manejo, as anotações e os sons."
         )
     ),
@@ -209,6 +210,25 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "Para tirar um alerta, toque no X ou arraste para o lado. Limpar avisos tira todos, menos os de Resolver agora. Se a situação mudar, o alerta volta.",
             "Dispensou sem querer? Toque em Mostrar dispensados, no fim da lista.",
             "Os mais importantes aparecem também na tela inicial. Dá para desligar em Configurações, Personalizar o app."
+        )
+    ),
+    PAINEL(
+        "Painel",
+        listOf(
+            "Se vendesse o rebanho hoje: o peso de cada animal em arrobas vezes o preço da @, menos o que ele custou (compra, frete, comissão, remédio e vacina).",
+            "Toque no preço da @ para simular outro valor. Ele muda só neste celular.",
+            "Os lotes podem ser vistos por compra (os animais que chegaram juntos) ou por estágio. Toque em um para ver a conta inteira.",
+            "Animal sem valor de compra fica fora da conta, para não parecer lucro. O aviso amarelo diz quantos são.",
+            "No período mostra o ganho de peso e o dinheiro que entrou e saiu nos dias escolhidos."
+        )
+    ),
+    LOTE(
+        "Desempenho do lote",
+        listOf(
+            "A conta soma a compra e o que foi aplicado de remédio e vacina, e compara com o que já foi vendido mais o que está no pasto hoje.",
+            "Preço da @ que só empata: vendendo acima dele, o que está no pasto dá lucro.",
+            "O ganho de peso compara a chegada com a última pesagem. Só entra quem foi pesado depois de chegar.",
+            "Toque em um animal da lista para abrir a ficha dele."
         )
     )
 }

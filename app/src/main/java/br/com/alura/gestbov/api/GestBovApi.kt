@@ -41,6 +41,17 @@ interface GestBovApi {
         @Query("page_size") pageSize: Int = 200
     ): AnimaisResposta
 
+    /** Todos os animais, de qualquer status, com os campos de custo e de venda (contas do lote). */
+    @GET("animais")
+    suspend fun animaisParaContas(
+        @Query("page") page: Int,
+        @Query("page_size") pageSize: Int
+    ): AnimaisContasResposta
+
+    /** Indicadores do período: 30d | 90d | 6m | 1a | safra. */
+    @GET("dashboard")
+    suspend fun painel(@Query("periodo") periodo: String): PainelDto
+
     /** Busca exata por RFID, brinco ou SISBOV. Lista vazia quando não acha. */
     @GET("animais/codigo/{codigo}")
     suspend fun buscarPorCodigo(@Path("codigo") codigo: String): List<AnimalDto>
@@ -57,6 +68,10 @@ interface GestBovApi {
         @Path("animal_id") animalId: String,
         @Body body: AtualizarAnimalRequest
     ): Response<JsonElement>
+
+    /** Troca de estágio (qualquer cargo). Quem já está no destino é ignorado: reenviar não duplica. */
+    @POST("animais/transferir-lote")
+    suspend fun transferirLote(@Body body: TransferirLoteRequest): Response<JsonElement>
 
     /**
      * Grava o chip lido num animal ativo que ainda não tem RFID (15 dígitos). Qualquer cargo,

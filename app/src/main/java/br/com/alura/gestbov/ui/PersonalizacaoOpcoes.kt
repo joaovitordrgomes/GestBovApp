@@ -40,7 +40,8 @@ enum class AtalhoInicio(val rotulo: String) {
     ANOTAR("Anotar"),
     VINCULAR("Vincular chip"),
     FOTOGRAFAR("Fotografar"),
-    HISTORICO("Histórico");
+    HISTORICO("Histórico"),
+    PAINEL("Painel e lucro");
 
     /** O cargo tem esta função? (quem não tem não vê nem o atalho nem a opção) */
     fun permitido(perfil: PerfilTelas): Boolean = when (this) {
@@ -51,6 +52,7 @@ enum class AtalhoInicio(val rotulo: String) {
         CONFERIR -> perfil.conferencia
         ANOTAR -> perfil.anotacoes
         HISTORICO -> perfil.historico
+        PAINEL -> perfil.painel
     }
 
     val escolhido: Boolean get() = name !in Aparencia.atalhosEscondidos

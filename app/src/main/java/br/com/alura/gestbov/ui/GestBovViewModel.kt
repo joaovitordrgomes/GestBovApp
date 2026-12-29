@@ -302,6 +302,9 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
     private val _comprasAtualizadas = MutableStateFlow(false)
     val comprasAtualizadas: StateFlow<Boolean> = _comprasAtualizadas.asStateFlow()
 
+    /** Painel e contas do lote (quanto custou, quanto engordou, quanto deu). */
+    val painel = PainelFazenda(app, api, viewModelScope) { _sessao.value?.fazendaId }
+
     /**
      * Mostra na hora as compras guardadas e depois busca na base. Vale para todos os cargos,
      * o peão incluído (é ele quem cadastra no curral).
@@ -1022,6 +1025,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         _sessao.value = null
         _compras.value = emptyList()
         _comprasAtualizadas.value = false
+        if (fazendaId != null) painel.apagar(fazendaId)
         if (fazendaId != null) apagarDadosLocais(fazendaId, salvarBackupAntes = haviaPendentes)
         return true
     }

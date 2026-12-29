@@ -137,15 +137,28 @@ import br.com.alura.gestbov.ui.theme.logoFiltro
 import br.com.alura.gestbov.ui.visivelComTeclado
 import kotlinx.coroutines.delay
 
-private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOGRAFAR, CLASSIFICAR_FOTOS, VINCULAR }
+private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOGRAFAR, CLASSIFICAR_FOTOS, VINCULAR, PAINEL, LOTE }
 
 /** Profundidade da tela: entrar mais fundo desliza da direita, voltar desliza da esquerda. */
 private val Tela.nivel: Int
     get() = when (this) {
         Tela.INICIAL -> 0
-        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOGRAFAR, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR -> 1
-        Tela.CADASTRO, Tela.FICHA -> 2
+        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOGRAFAR, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR, Tela.PAINEL -> 1
+        Tela.CADASTRO, Tela.FICHA, Tela.LOTE -> 2
     }
+
+/** O atalho do início que leva a esta tela (null = não tem). */
+private fun Tela.atalho(): br.com.alura.gestbov.ui.AtalhoInicio? = when (this) {
+    Tela.PESAGEM -> br.com.alura.gestbov.ui.AtalhoInicio.PESAR
+    Tela.MANEJO -> br.com.alura.gestbov.ui.AtalhoInicio.MANEJO
+    Tela.CADASTRO -> br.com.alura.gestbov.ui.AtalhoInicio.CADASTRAR
+    Tela.MOVER -> br.com.alura.gestbov.ui.AtalhoInicio.MOVER
+    Tela.CONFERENCIA -> br.com.alura.gestbov.ui.AtalhoInicio.CONFERIR
+    Tela.ANOTACOES -> br.com.alura.gestbov.ui.AtalhoInicio.ANOTAR
+    Tela.VINCULAR -> br.com.alura.gestbov.ui.AtalhoInicio.VINCULAR
+    Tela.FOTOGRAFAR -> br.com.alura.gestbov.ui.AtalhoInicio.FOTOGRAFAR
+    else -> null
+}
 
 /** Tela real de cada parada do tour guiado. */
 private fun DestinoTour.paraTela(): Tela = when (this) {
@@ -175,6 +188,8 @@ private fun Tela.paraAjuda(): TopicoAjuda = when (this) {
     Tela.FOTOGRAFAR -> TopicoAjuda.FOTOGRAFAR
     Tela.CLASSIFICAR_FOTOS -> TopicoAjuda.PESAGEM
     Tela.VINCULAR -> TopicoAjuda.VINCULAR
+    Tela.PAINEL -> TopicoAjuda.PAINEL
+    Tela.LOTE -> TopicoAjuda.LOTE
 }
 
 class MainActivity : ComponentActivity() {
@@ -221,6 +236,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) atalhoPendente = intent?.getStringExtra(EXTRA_TELA)
         br.com.alura.gestbov.ui.theme.Aparencia.iniciar(this)
         br.com.alura.gestbov.ui.UltimosUsados.iniciar(this)
+        br.com.alura.gestbov.ui.UsoAtalhos.iniciar(this)
         enableEdgeToEdge()
         setContent {
             GestBovTheme {
@@ -329,6 +345,9 @@ class MainActivity : ComponentActivity() {
                 var fichaId by rememberSaveable { mutableStateOf<Long?>(null) }
                 // de onde a ficha foi aberta (o voltar leva para lá) e se deve abrir já na aplicação
                 var origemFicha by rememberSaveable { mutableStateOf(Tela.ANIMAIS) }
+                // painel: como os lotes estão juntados e qual está aberto
+                var agruparLote by rememberSaveable { mutableStateOf(br.com.alura.gestbov.ui.AgruparLote.COMPRA) }
+                var loteAberto by rememberSaveable { mutableStateOf<String?>(null) }
                 var fichaAbrirAplicacao by rememberSaveable { mutableStateOf(false) }
                 // "Corrigir" da faixa: a ficha abre já na edição, no campo do erro
                 var fichaCorrigir by rememberSaveable { mutableStateOf(false) }
@@ -360,6 +379,13 @@ class MainActivity : ComponentActivity() {
 
                 // Primeira vez deste usuário no app: abre o tour guiado
                 var tourAberto by rememberSaveable { mutableStateOf(false) }
+                // peão: o que ele abre (por qualquer caminho) decide os atalhos grandes do início
+                LaunchedEffect(tela) {
+                    val cargo = sessao?.usuario?.cargo ?: return@LaunchedEffect
+                    if (!tourAberto && br.com.alura.gestbov.ui.modoCampo(cargo)) {
+                        tela.atalho()?.let(br.com.alura.gestbov.ui.UsoAtalhos::abriu)
+                    }
+                }
                 // onde está cada elemento destacável (as telas se registram com Modifier.alvoTour)
                 val estadoTour = remember { EstadoTour() }
                 LaunchedEffect(usuario?.id, pronto, splashMinimoConcluido) {
@@ -598,6 +624,7 @@ class MainActivity : ComponentActivity() {
                                                     onAbrirMover = { tela = Tela.MOVER },
                                                     onAbrirAnotacoes = { tela = Tela.ANOTACOES },
                                                     onAbrirHistorico = { tela = Tela.HISTORICO },
+                                                    onAbrirPainel = { tela = Tela.PAINEL },
                                                     onAbrirCentral = { tela = Tela.CENTRAL },
                                                     onAbrirAlertas = { tela = Tela.ALERTAS },
                                                     pendentes = pendentes,
@@ -1078,6 +1105,69 @@ class MainActivity : ComponentActivity() {
                                                     onDispensar = { dispensarAlerta(it) },
                                                     onMostrarOcultos = { guardarDispensados(emptySet()) },
                                                     onAbrirItem = { abrirItemDoAlerta(it, Tela.ALERTAS) },
+                                                    onVoltar = { tela = Tela.INICIAL }
+                                                )
+                                            }
+
+                                            Tela.PAINEL, Tela.LOTE -> {
+                                                val noLote = telaAlvo == Tela.LOTE
+                                                BackHandler { tela = if (noLote) Tela.PAINEL else Tela.INICIAL }
+                                                LaunchedEffect(Unit) {
+                                                    viewModel.painel.abrir()
+                                                    viewModel.atualizarCompras()
+                                                }
+                                                LeituraAbreFicha(
+                                                    bastao = viewModel.bastao,
+                                                    animais = animais,
+                                                    onAbrirFicha = {
+                                                        fichaId = it.id
+                                                        origemFicha = telaAlvo
+                                                        fichaAbrirAplicacao = false
+                                                        tela = Tela.FICHA
+                                                    },
+                                                    onCadastrarComRfid = {
+                                                        rfidNovo = it; origemCadastro =
+                                                        Tela.ANIMAIS; tela = Tela.CADASTRO
+                                                    }
+                                                )
+                                                val estadoPainel by viewModel.painel.estado.collectAsStateWithLifecycle()
+                                                val lotesDoPainel = remember(
+                                                    estadoPainel.animais, estadoPainel.precoArroba,
+                                                    estadoPainel.kgArroba, compras, agruparLote
+                                                ) {
+                                                    br.com.alura.gestbov.ui.agruparLotes(
+                                                        estadoPainel.animais.orEmpty(), agruparLote, compras,
+                                                        estadoPainel.precoArroba, estadoPainel.kgArroba
+                                                    )
+                                                }
+                                                if (noLote) {
+                                                    val porRemoto = remember(animais) { animais.associateBy { it.remotoId } }
+                                                    br.com.alura.gestbov.ui.LoteDesempenhoScreen(
+                                                        grupo = lotesDoPainel.firstOrNull { it.chave == loteAberto },
+                                                        estado = estadoPainel,
+                                                        eventos = eventos,
+                                                        temFicha = { it.id != null && it.id in porRemoto },
+                                                        onAbrirAnimal = { a ->
+                                                            porRemoto[a.id]?.let {
+                                                                fichaId = it.id
+                                                                origemFicha = Tela.LOTE
+                                                                fichaAbrirAplicacao = false
+                                                                tela = Tela.FICHA
+                                                            }
+                                                        },
+                                                        onPreco = viewModel.painel::definirPreco,
+                                                        onAtualizar = viewModel.painel::atualizar,
+                                                        onVoltar = { tela = Tela.PAINEL }
+                                                    )
+                                                } else br.com.alura.gestbov.ui.PainelScreen(
+                                                    estado = estadoPainel,
+                                                    lotes = lotesDoPainel,
+                                                    agrupar = agruparLote,
+                                                    onAgrupar = { agruparLote = it },
+                                                    onPeriodo = viewModel.painel::mudarPeriodo,
+                                                    onPreco = viewModel.painel::definirPreco,
+                                                    onAtualizar = viewModel.painel::atualizar,
+                                                    onAbrirLote = { loteAberto = it.chave; tela = Tela.LOTE },
                                                     onVoltar = { tela = Tela.INICIAL }
                                                 )
                                             }

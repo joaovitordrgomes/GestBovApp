@@ -204,11 +204,11 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
     ALERTAS(
         "Alertas",
         listOf(
-            "Reúne os avisos importantes, dos mais urgentes (cadastro recusado, falha de envio) para os menos: bastão ou balança desconectados, animais em carência e envios pendentes.",
-            "Nos animais em carência, cada brinco é um botão: toque para abrir a ficha. Nos cadastros recusados, toque em Abrir ficha para corrigir.",
-            "Para tirar um alerta da lista, toque no X dele ou arraste para o lado. O sino da tela inicial deixa de contá-lo. Se o problema mudar (por exemplo, mais animais em carência) o alerta volta; se o problema acabar e voltar depois, também.",
-            "Dispensou sem querer? Embaixo da lista, toque em \"alertas dispensados · mostrar de novo\".",
-            "Tudo em ordem? Então aparece a mensagem de que não há alertas no momento."
+            "Os alertas vêm em grupos: Resolver agora (cadastro recusado, envio que falhou), Fique de olho (pesagem pela metade, carência) e Só para saber (sem internet, bastão desligado).",
+            "Toque no alerta para resolver: ele abre a ficha, a pesagem no estágio certo ou tenta enviar de novo. Quando junta vários animais, abre a lista.",
+            "Para tirar um alerta, toque no X ou arraste para o lado. Limpar avisos tira todos, menos os de Resolver agora. Se a situação mudar, o alerta volta.",
+            "Dispensou sem querer? Toque em Mostrar dispensados, no fim da lista.",
+            "Os mais importantes aparecem também na tela inicial. Dá para desligar em Configurações, Personalizar o app."
         )
     )
 }

@@ -1537,17 +1537,16 @@ fun CadastroAnimaisScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
-                // letra grande: uma opção por linha (lado a lado o texto era cortado)
-                if (compra == null) LinhaOuColuna(
-                    modifier = Modifier.focusRequester(focoOrigem).focusable(),
-                    espaco = 8.dp
+                // cada opção com a largura do texto; não coube, desce (em três partes iguais
+                // "Nascimento" e "Transferência" quebravam no meio)
+                if (compra == null) LinhaQuebravel(
+                    modifier = Modifier.focusRequester(focoOrigem).focusable()
                 ) {
                     ORIGENS.forEach { (valor, rotuloOrigem) ->
                         ChipOpcao(
                             texto = rotuloOrigem,
                             selecionado = origem == valor,
-                            onClick = { origem = valor },
-                            modifier = Modifier.parte()
+                            onClick = { origem = valor }
                         )
                     }
                 }
@@ -1750,7 +1749,7 @@ fun CadastroAnimaisScreen(
                             "cadastrado${if (n == 1) "" else "s"} nesta sessão"
                 },
                 onFechar = { if (mudandoRepetidos) mostrarRepetidos(false) else pedirSaida() },
-                acao = { BotaoBastao(bastao) }
+                acao = { BotaoBastao(bastao, compacto = true) }
             )
         },
         bottomBar = {
@@ -1787,8 +1786,10 @@ fun CadastroAnimaisScreen(
 
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(
-                        horizontal = 20.dp,
-                        vertical = if (tecladoVisivel) 4.dp else 8.dp
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = if (tecladoVisivel) 8.dp else 14.dp,
+                        bottom = if (tecladoVisivel) 4.dp else 8.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(if (tecladoVisivel) 4.dp else 8.dp)
                 ) {
@@ -2069,7 +2070,7 @@ private fun SecaoFormulario(
     }
 }
 
-/** Cabeçalho no estilo do modal do site: título verde + botão de fechar (X). */
+/** Cabeçalho verde do cadastro, com o X de fechar no lugar da seta. */
 @Composable
 private fun CabecalhoTela(
     titulo: String,
@@ -2077,46 +2078,14 @@ private fun CabecalhoTela(
     onFechar: () -> Unit,
     acao: @Composable () -> Unit = {}
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.headlineMedium,
-                color = AccentText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-                text = subtitulo,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        acao()
-
-        IconButton(onClick = onFechar) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = "Fechar",
-                tint = TextPrimary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-    }
+    br.com.alura.gestbov.ui.caderneta.CabecalhoVerde(
+        titulo = titulo,
+        subtitulo = subtitulo,
+        onVoltar = onFechar,
+        iconeVoltar = Icons.Outlined.Close,
+        descricaoVoltar = "Fechar",
+        direita = { acao() }
+    )
 }
 
 /**

@@ -114,6 +114,7 @@ import br.com.alura.gestbov.ui.TourGuiado
 import br.com.alura.gestbov.ui.TourPrimeiroUsoPrefs
 import br.com.alura.gestbov.ui.assinatura
 import br.com.alura.gestbov.ui.compartilharNoWhatsApp
+import br.com.alura.gestbov.ui.importantesParaInicio
 import br.com.alura.gestbov.ui.montarAlertas
 import br.com.alura.gestbov.ui.observarToquesTour
 import br.com.alura.gestbov.ui.quePedemAtencao
@@ -295,6 +296,8 @@ class MainActivity : ComponentActivity() {
                 // brinco lido na tela inicial que a próxima tela (pesagem, mover, anotação) já usa
                 var codigoParaTela by rememberSaveable { mutableStateOf<String?>(null) }
                 // para onde o voltar do cadastro leva (a tela que pediu o cadastro)
+                // estágio que a pesagem deve abrir ("Continuar pesagem" de um alerta)
+                var loteParaPesagem by rememberSaveable { mutableStateOf<String?>(null) }
                 var origemCadastro by rememberSaveable { mutableStateOf(Tela.ANIMAIS) }
 
                 // "Cadastrar" de um aviso de brinco não cadastrado: volta para a mesma tela depois
@@ -400,6 +403,8 @@ class MainActivity : ComponentActivity() {
                     pendentesAnimais,
                     pendentesAplicacoes,
                     pendentesPesagens,
+                    pendentesTransferencias,
+                    pendentesEdicoes,
                     online,
                     erroEnvio,
                     estadoBastaoAlerta,
@@ -409,10 +414,15 @@ class MainActivity : ComponentActivity() {
                     montarAlertas(
                         animais, carencias, errosAnimais,
                         pendentesAnimais, pendentesAplicacoes, pendentesPesagens,
+                        pendentesTransferencias + pendentesEdicoes,
                         online, erroEnvio,
-                        viewModel.bastao, estadoBastaoAlerta,
-                        viewModel.balanca, estadoBalancaAlerta,
-                        eventos
+                        bastaoFora = br.com.alura.gestbov.ui.equipamentoFora(
+                            viewModel.bastao.disponivel, viewModel.bastao.enderecoSalvo, estadoBastaoAlerta
+                        ),
+                        balancaFora = br.com.alura.gestbov.ui.equipamentoFora(
+                            viewModel.balanca.disponivel, viewModel.balanca.enderecoSalvo, estadoBalancaAlerta
+                        ),
+                        eventos = eventos
                     )
                 }
                 // Alertas que o peão dispensou (X ou arrastando): ficam guardados no celular, por fazenda.
@@ -438,6 +448,40 @@ class MainActivity : ComponentActivity() {
                 val alertas =
                     remember(alertasTodos, dispensados) { alertasTodos.semDispensados(dispensados) }
                 val ocultosAlertas = alertasTodos.size - alertas.size
+                fun dispensarAlerta(alerta: br.com.alura.gestbov.ui.AlertaCampo) =
+                    guardarDispensados(dispensados + alerta.assinatura())
+
+                /** Abre o que uma linha do alerta aponta. [origem] = para onde a ficha volta. */
+                fun abrirItemDoAlerta(item: br.com.alura.gestbov.ui.ItemAlerta, origem: Tela) {
+                    val animalDoItem = item.animal
+                    if (animalDoItem != null) {
+                        fichaId = animalDoItem.id
+                        origemFicha = origem
+                        fichaAbrirAplicacao = false
+                        tela = Tela.FICHA
+                    } else if (item.lote != null) {
+                        loteParaPesagem = item.lote
+                        tela = Tela.PESAGEM
+                    }
+                }
+
+                /** Leva para onde o alerta se resolve; com vários itens, para a lista em Alertas. */
+                fun resolverAlerta(alerta: br.com.alura.gestbov.ui.AlertaCampo, origem: Tela) {
+                    when (alerta.tipo) {
+                        br.com.alura.gestbov.ui.TipoAlerta.CADASTRO_RECUSADO,
+                        br.com.alura.gestbov.ui.TipoAlerta.CARENCIA,
+                        br.com.alura.gestbov.ui.TipoAlerta.PESAGEM_INCOMPLETA -> {
+                            val unico = alerta.itens.singleOrNull()
+                            if (unico != null) abrirItemDoAlerta(unico, origem) else tela = Tela.ALERTAS
+                        }
+
+                        br.com.alura.gestbov.ui.TipoAlerta.EQUIPAMENTO -> tela = Tela.CENTRAL
+                        br.com.alura.gestbov.ui.TipoAlerta.ENVIO_FALHOU,
+                        br.com.alura.gestbov.ui.TipoAlerta.AGUARDANDO_ENVIO -> viewModel.sincronizar()
+
+                        br.com.alura.gestbov.ui.TipoAlerta.SEM_INTERNET -> Unit
+                    }
+                }
                 // Quando o problema some, o alerta dispensado é esquecido (se voltar, aparece de novo).
                 // Só depois de uma sincronização desta sessão: antes disso as carências e o resto ainda
                 // podem não ter carregado, e a lista vazia apagaria tudo o que o peão dispensou.
@@ -565,6 +609,9 @@ class MainActivity : ComponentActivity() {
                                                     balanca = viewModel.balanca,
                                                     alertasPendentes = alertas.quePedemAtencao(),
                                                     alertasUrgentes = alertas.temCritico(),
+                                                    avisos = alertas.importantesParaInicio(),
+                                                    onResolverAviso = { resolverAlerta(it, Tela.INICIAL) },
+                                                    onDispensarAviso = { dispensarAlerta(it) },
                                                     animais = animais,
                                                     onAbrirFicha = {
                                                         fichaId = it.id
@@ -833,6 +880,8 @@ class MainActivity : ComponentActivity() {
                                                     onCodigoInicialUsado = {
                                                         codigoParaTela = null
                                                     },
+                                                    loteInicial = loteParaPesagem,
+                                                    onLoteInicialUsado = { loteParaPesagem = null },
                                                     onCadastrarComRfid = cadastrarVindoDe(Tela.PESAGEM),
                                                     onRegistrar = viewModel::registrarPesagem,
                                                     onVoltar = { tela = Tela.INICIAL },
@@ -1023,24 +1072,12 @@ class MainActivity : ComponentActivity() {
                                                 AlertasScreen(
                                                     alertas = alertas,
                                                     ocultos = ocultosAlertas,
-                                                    animais = animais,
-                                                    pendentesAnimais = pendentesAnimais,
-                                                    pendentesAplicacoes = pendentesAplicacoes,
-                                                    pendentesPesagens = pendentesPesagens,
                                                     online = online,
-                                                    onDispensar = { alerta ->
-                                                        guardarDispensados(
-                                                            dispensados + alerta.assinatura()
-                                                        )
-                                                    },
+                                                    perfil = br.com.alura.gestbov.ui.perfilTelas(usuario.cargo),
+                                                    onResolver = { resolverAlerta(it, Tela.ALERTAS) },
+                                                    onDispensar = { dispensarAlerta(it) },
                                                     onMostrarOcultos = { guardarDispensados(emptySet()) },
-                                                    onSincronizar = viewModel::sincronizar,
-                                                    onAbrirFicha = { animal ->
-                                                        fichaId = animal.id
-                                                        origemFicha = Tela.ALERTAS
-                                                        fichaAbrirAplicacao = false
-                                                        tela = Tela.FICHA
-                                                    },
+                                                    onAbrirItem = { abrirItemDoAlerta(it, Tela.ALERTAS) },
                                                     onVoltar = { tela = Tela.INICIAL }
                                                 )
                                             }

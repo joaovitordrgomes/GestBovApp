@@ -233,6 +233,9 @@ fun PesagemScreen(
     /** Brinco lido na tela inicial: entra sozinho ao abrir (uma vez). */
     codigoInicial: String? = null,
     onCodigoInicialUsado: () -> Unit = {},
+    /** Estágio já escolhido ("Continuar pesagem" do alerta). Não troca o de uma pesagem em andamento. */
+    loteInicial: String? = null,
+    onLoteInicialUsado: () -> Unit = {},
     onSessaoAtualizada: (Int, String) -> Unit = { _, _ -> },
     /** Fotos (opcionais) dos animais pesados. null = sem foto nesta tela. */
     fotos: FotosDaPesagem? = null
@@ -623,6 +626,15 @@ fun PesagemScreen(
         }
     }
     // veio da tela inicial com um animal lido: ele já entra (depois de recuperar a sessão)
+    LaunchedEffect(sessaoRestaurada, loteInicial) {
+        if (sessaoRestaurada && loteInicial != null) {
+            if (pesagens.isEmpty()) {
+                lote = loteInicial
+                pesagemAvulsa = false
+            }
+            onLoteInicialUsado()
+        }
+    }
     LaunchedEffect(sessaoRestaurada, codigoInicial) {
         val c = codigoInicial
         if (sessaoRestaurada && c != null) {
@@ -783,68 +795,23 @@ fun PesagemScreen(
         containerColor = Background,
         floatingActionButton = { if (!escolhendoAgora) BotaoVoz(voz) },
         topBar = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Background)
-                    .statusBarsPadding()
-                    .padding(horizontal = Grade.margem)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = tentarSair,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(start = 0.dp, end = 12.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = TextPrimary)
-                        Text(
-                            if (temNaoSalvas) "Pausar" else "Voltar",
-                            modifier = Modifier.padding(start = 6.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = when {
-                            lote != null -> br.com.alura.gestbov.data.rotuloEstagio(lote!!)
-                            pesagemAvulsa -> "Pesagem avulsa"
-                            else -> "Pesagem"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (conferencia != null && conferencia.total > 0) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Riscos(conferencia.pesados, conferencia.total, Modifier.weight(1f))
-                        Text(
-                            "${conferencia.pesados}/${conferencia.total}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                    }
-                } else if (pesagens.isNotEmpty()) {
-                    Text(
-                        "${pesagens.size} na lista",
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                }
-                Regua()
-            }
+            val pesados = conferencia?.pesados ?: 0
+            val esperados = conferencia?.total ?: 0
+            br.com.alura.gestbov.ui.caderneta.CabecalhoVerde(
+                titulo = when {
+                    lote != null -> br.com.alura.gestbov.data.rotuloEstagio(lote!!)
+                    pesagemAvulsa -> "Pesagem avulsa"
+                    else -> "Pesagem"
+                },
+                subtitulo = null,
+                onVoltar = tentarSair,
+                textoVoltar = if (temNaoSalvas) "Pausar" else null,
+                direita = {
+                    if (esperados > 0) br.com.alura.gestbov.ui.caderneta.ContadorCabecalho(pesados, "pesados", esperados)
+                    else if (pesagens.isNotEmpty()) br.com.alura.gestbov.ui.caderneta.ContadorCabecalho(pesagens.size, "na lista")
+                },
+                embaixo = { if (esperados > 0) br.com.alura.gestbov.ui.caderneta.RiscosCabecalho(pesados, esperados) }
+            )
         },
         bottomBar = {
             if (!escolhendoAgora) Column(
@@ -1058,21 +1025,32 @@ fun PesagemScreen(
                         AvisoNaPagina(tipo, texto)
                     }
                     // não quer esperar os 2 segundos: pega o número que está no visor agora
-                    // (passa pela mesma conferência de peso fora do padrão)
+                    // (passa pela mesma conferência de peso fora do padrão).
+                    // Com a balança ligada o botão fica sempre no lugar, só apaga: se ele sumisse a
+                    // cada peso que entra e sai, a tela pularia e o dedo acertaria outro botão.
                     val vivoAgora = vivo
-                    if (situacao == SituacaoVisor.PESANDO && vivoAgora != null && !ocupado) {
+                    val podePegar = situacao == SituacaoVisor.PESANDO && vivoAgora != null && !ocupado
+                    if (conectada) {
                         BotaoSecundario(
-                            "Pegar este peso · ${textoKg(vivoAgora.kg)} kg",
-                            onClick = {
-                                pesoCapturado = vivoAgora.kg
-                                pesoManual = ""
-                                aviso = null
-                                feedback.cadastrado()
+                            when {
+                                pesoCapturado != null -> "Peso pego"
+                                podePegar && vivoAgora != null -> "Pegar este peso · ${textoKg(vivoAgora.kg)} kg"
+                                else -> "Pegar este peso"
                             },
-                            icone = Icons.Outlined.Scale
+                            onClick = {
+                                if (vivoAgora != null) {
+                                    pesoCapturado = vivoAgora.kg
+                                    pesoManual = ""
+                                    aviso = null
+                                    feedback.cadastrado()
+                                }
+                            },
+                            icone = Icons.Outlined.Scale,
+                            corBorda = if (podePegar) CorAcao else Border,
+                            habilitado = podePegar
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BotaoBalanca(balanca, compacto = false)
                         if (pesoCapturado != null) {
                             TextButton(
@@ -1115,15 +1093,13 @@ fun PesagemScreen(
                         icone = Icons.Outlined.Keyboard,
                         habilitado = !ocupado
                     )
-                    if (pesoCapturado == null) {
-                        BotaoSecundario(
-                            "Digitar peso",
-                            onClick = { digitandoPeso = !digitandoPeso },
-                            modifier = Modifier.weight(1f),
-                            icone = Icons.Outlined.Keyboard,
-                            habilitado = !ocupado
-                        )
-                    }
+                    BotaoSecundario(
+                        "Digitar peso",
+                        onClick = { digitandoPeso = !digitandoPeso },
+                        modifier = Modifier.weight(1f),
+                        icone = Icons.Outlined.Keyboard,
+                        habilitado = !ocupado && pesoCapturado == null
+                    )
                 }
             }
             if (digitandoBrinco) item {

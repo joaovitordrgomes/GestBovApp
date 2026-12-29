@@ -1,12 +1,11 @@
 package br.com.alura.gestbov.ui
 
-import br.com.alura.gestbov.balanca.BalancaBluetooth
-import br.com.alura.gestbov.bastao.BastaoBluetooth
 import br.com.alura.gestbov.bastao.EstadoBastao
 import br.com.alura.gestbov.bastao.StatusBastao
 import br.com.alura.gestbov.data.Animal
 import br.com.alura.gestbov.data.Evento
 import br.com.alura.gestbov.data.lotesComPesagemIncompleta
+import br.com.alura.gestbov.data.rotuloEstagio
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -15,24 +14,75 @@ enum class Gravidade {
     /** Dado preso ou envio falhando: precisa de alguém resolver. */
     CRITICA,
 
-    /** Merece atenção, mas o trabalho segue (carência, equipamento caído). */
+    /** Merece atenção, mas o trabalho segue (carência, pesagem pela metade). */
     ATENCAO,
 
-    /** Só informa (sem internet, aguardando envio): já aparece na faixa de envio. */
+    /** Só informa (sem internet, esperando envio, bastão desligado). */
     INFO
 }
 
-data class AnimalEmCarencia(val animal: Animal, val ate: String?)
+/** De que se trata: decide o ícone e para onde o toque leva. */
+enum class TipoAlerta { CADASTRO_RECUSADO, ENVIO_FALHOU, PESAGEM_INCOMPLETA, CARENCIA, EQUIPAMENTO, AGUARDANDO_ENVIO, SEM_INTERNET }
+
+/** Uma linha de um alerta que junta vários: abre a ficha ([animal]) ou a pesagem do estágio ([lote]). */
+data class ItemAlerta(
+    val titulo: String,
+    /** O motivo, a data, a contagem... */
+    val texto: String,
+    val animal: Animal? = null,
+    val lote: String? = null,
+    /** Dia em que aconteceu, quando importa (começo do dia, em millis). */
+    val quando: Long? = null
+)
+
+private fun itemDe(animal: Animal, texto: String) = ItemAlerta("Brinco ${animal.brinco}", texto, animal = animal)
 
 data class AlertaCampo(
+    val tipo: TipoAlerta,
     val titulo: String,
     val detalhe: String,
     val gravidade: Gravidade,
-    /** Alerta de um animal só (abre a ficha). */
-    val brinco: String? = null,
-    /** Alerta que agrupa vários animais (um botão por brinco). */
-    val animais: List<AnimalEmCarencia> = emptyList()
+    val itens: List<ItemAlerta> = emptyList()
 )
+
+/** Texto do botão do alerta. null = só informa, não há o que fazer. */
+fun AlertaCampo.acao(online: Boolean, perfil: PerfilTelas): String? = when (tipo) {
+    TipoAlerta.CADASTRO_RECUSADO -> when (itens.size) {
+        0 -> null
+        1 -> "Corrigir na ficha"
+        else -> "Ver cadastros"
+    }
+    TipoAlerta.ENVIO_FALHOU -> "Tentar de novo"
+    TipoAlerta.PESAGEM_INCOMPLETA -> when {
+        !perfil.pesagem -> null
+        itens.size == 1 -> "Continuar pesagem"
+        else -> "Ver estágios"
+    }
+    TipoAlerta.CARENCIA -> if (itens.size == 1) "Abrir ficha" else "Ver animais"
+    TipoAlerta.EQUIPAMENTO -> "Conectar"
+    TipoAlerta.AGUARDANDO_ENVIO -> if (online) "Enviar agora" else null
+    TipoAlerta.SEM_INTERNET -> null
+}
+
+/** Quantos avisos cabem na tela inicial sem empurrar os atalhos para longe. */
+const val MAXIMO_AVISOS_NO_INICIO = 2
+
+/**
+ * O que merece interromper na tela inicial. A carência fica de fora: dura semanas e a tela já
+ * mostra o número dela; o que só informa também (as pílulas do topo dizem).
+ */
+fun List<AlertaCampo>.importantesParaInicio(): List<AlertaCampo> =
+    filter { it.gravidade != Gravidade.INFO && it.tipo != TipoAlerta.CARENCIA }
+
+/** "hoje", "ontem", "há 5 dias". [dia] é o começo do dia. */
+fun haQuantosDias(dia: Long, agora: Long = System.currentTimeMillis()): String =
+    when (val n = ((agora - dia) / 86_400_000L).toInt().coerceAtLeast(0)) {
+        0 -> "Hoje"
+        1 -> "Ontem"
+        else -> "Há $n dias"
+    }
+
+private fun quantos(n: Int, um: String, varios: String) = if (n == 1) "1 $um" else "$n $varios"
 
 /** Alertas que pedem alguma ação: é o número do selo no sino da tela inicial. */
 fun List<AlertaCampo>.quePedemAtencao(): Int = count { it.gravidade != Gravidade.INFO }
@@ -45,7 +95,14 @@ fun String.dataCarenciaBr(): String = runCatching {
     if (entrada == null) this else SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(entrada)
 }.getOrDefault(this)
 
-/** Junta tudo o que o app tem a avisar, do mais grave para o menos grave. */
+/** Aparelho que o usuário usa (está salvo) e não está conectado. */
+fun equipamentoFora(disponivel: Boolean, enderecoSalvo: String?, estado: EstadoBastao): Boolean =
+    disponivel && enderecoSalvo != null && estado.status != StatusBastao.CONECTADO
+
+/**
+ * Junta tudo o que o app tem a avisar, do mais grave para o menos grave. Um assunto = um alerta:
+ * vários cadastros recusados, bastão e balança desligados etc. não viram vários cartões.
+ */
 fun montarAlertas(
     animais: List<Animal>,
     carencias: Map<String, String>,
@@ -53,92 +110,122 @@ fun montarAlertas(
     pendentesAnimais: Int,
     pendentesAplicacoes: Int,
     pendentesPesagens: Int,
+    /** Transferências e edições da ficha. */
+    pendentesMudancas: Int,
     online: Boolean,
     erroSincronizacao: String?,
-    bastao: BastaoBluetooth,
-    estadoBastao: EstadoBastao,
-    balanca: BalancaBluetooth,
-    estadoBalanca: EstadoBastao,
+    bastaoFora: Boolean,
+    balancaFora: Boolean,
     /** Histórico: dele sai a pesagem de lote que ficou incompleta. */
     eventos: List<Evento> = emptyList()
 ): List<AlertaCampo> {
     val lista = buildList {
-        errosAnimais.forEach { (id, motivo) ->
-            val animal = animais.firstOrNull { it.id == id }
-            add(AlertaCampo("Cadastro recusado na sincronização", motivo, Gravidade.CRITICA, animal?.brinco))
-        }
-        if (erroSincronizacao != null) {
-            add(AlertaCampo("Falha na sincronização", erroSincronizacao, Gravidade.CRITICA))
-        }
-
-        if (bastao.disponivel && bastao.enderecoSalvo != null && estadoBastao.status != StatusBastao.CONECTADO) {
+        if (errosAnimais.isNotEmpty()) {
+            val porId = animais.associateBy { it.id }
+            val itens = errosAnimais.mapNotNull { (id, motivo) -> porId[id]?.let { itemDe(it, motivo) } }
+            val unico = itens.singleOrNull()?.takeIf { errosAnimais.size == 1 }
             add(
                 AlertaCampo(
-                    "Bastão RFID desconectado",
-                    estadoBastao.mensagem ?: "O bastão salvo não está conectado.",
-                    Gravidade.ATENCAO
+                    tipo = TipoAlerta.CADASTRO_RECUSADO,
+                    titulo = if (unico != null) "Cadastro recusado: brinco ${unico.animal?.brinco}"
+                    else quantos(errosAnimais.size, "cadastro recusado", "cadastros recusados"),
+                    detalhe = unico?.texto ?: errosAnimais.values.singleOrNull()
+                    ?: "A base não aceitou. Estão só neste celular até corrigir.",
+                    gravidade = Gravidade.CRITICA,
+                    itens = itens
                 )
             )
         }
-        if (balanca.disponivel && balanca.enderecoSalvo != null && estadoBalanca.status != StatusBastao.CONECTADO) {
-            add(
-                AlertaCampo(
-                    "Balança desconectada",
-                    estadoBalanca.mensagem ?: "A balança salva não está conectada.",
-                    Gravidade.ATENCAO
-                )
-            )
+        // sem internet, a falha é só a falta de internet: o aviso dela já diz
+        if (erroSincronizacao != null && online) {
+            add(AlertaCampo(TipoAlerta.ENVIO_FALHOU, "O envio falhou", erroSincronizacao, Gravidade.CRITICA))
         }
 
-        // carência: um alerta só, com um botão por animal (antes era um card por animal)
-        val emCarencia = animais.mapNotNull { animal ->
-            val id = animal.remotoId ?: return@mapNotNull null
-            if (id in carencias) AnimalEmCarencia(animal, carencias[id]) else null
-        }
-        if (emCarencia.isNotEmpty()) {
+        // estágios que começaram a ser pesados e ficou faltando animal
+        val metades = lotesComPesagemIncompleta(animais, eventos)
+        if (metades.isNotEmpty()) {
+            val unica = metades.singleOrNull()
             add(
                 AlertaCampo(
-                    titulo = if (emCarencia.size == 1) "1 animal em carência" else "${emCarencia.size} animais em carência",
-                    detalhe = "Toque no brinco para abrir a ficha.",
+                    tipo = TipoAlerta.PESAGEM_INCOMPLETA,
+                    titulo = quantos(metades.size, "pesagem pela metade", "pesagens pela metade"),
+                    detalhe = if (unica != null) "${rotuloEstagio(unica.lote)}: ${unica.pesados} de ${unica.total} pesados."
+                    else metades.joinToString(", ") { it.lote } + ".",
                     gravidade = Gravidade.ATENCAO,
-                    animais = emCarencia
+                    itens = metades.map { u ->
+                        ItemAlerta(
+                            titulo = rotuloEstagio(u.lote),
+                            texto = "${u.pesados} de ${u.total} pesados",
+                            lote = u.lote,
+                            quando = u.diaMillis
+                        )
+                    }
                 )
             )
         }
 
-        // lote que começou a ser pesado e ficou faltando animal
-        lotesComPesagemIncompleta(animais, eventos).forEach { u ->
-            val n = u.faltam.size
-            val dia = SimpleDateFormat("dd/MM", Locale("pt", "BR")).format(java.util.Date(u.diaMillis))
+        // o que libera primeiro vem antes; sem data, por último
+        val emCarencia = animais
+            .mapNotNull { a -> a.remotoId?.let { id -> carencias[id]?.let { ate -> a to ate } } }
+            .sortedBy { (_, ate) -> ate.ifBlank { "9999" } }
+        if (emCarencia.isNotEmpty()) {
+            val unico = emCarencia.singleOrNull()?.first
+            val primeira = emCarencia.first().second.takeIf { it.isNotBlank() }?.dataCarenciaBr()
             add(
                 AlertaCampo(
-                    titulo = "Pesagem incompleta: estágio ${u.lote}",
-                    detalhe = "Em $dia pesou ${u.pesados} de ${u.total}. Faltou pesar " +
-                            (if (n == 1) "1 animal" else "$n animais") + ": ${u.listaDeFaltantes()}.",
-                    gravidade = Gravidade.ATENCAO
+                    tipo = TipoAlerta.CARENCIA,
+                    titulo = if (unico != null) "Brinco ${unico.brinco} em carência" else "${emCarencia.size} animais em carência",
+                    detalhe = "Não pode vender nem abater." + when {
+                        primeira == null -> ""
+                        unico != null -> " Vai até $primeira."
+                        else -> " A mais curta vai até $primeira."
+                    },
+                    gravidade = Gravidade.ATENCAO,
+                    itens = emCarencia.map { (a, ate) ->
+                        itemDe(a, if (ate.isBlank()) "" else "Carência até ${ate.dataCarenciaBr()}")
+                    }
                 )
             )
         }
 
-        if (!online) {
+        val pendentes = pendentesAnimais + pendentesAplicacoes + pendentesPesagens + pendentesMudancas
+        if (pendentes > 0) {
+            val partes = listOfNotNull(
+                pendentesAnimais.takeIf { it > 0 }?.let { quantos(it, "animal", "animais") },
+                pendentesAplicacoes.takeIf { it > 0 }?.let { quantos(it, "aplicação", "aplicações") },
+                pendentesPesagens.takeIf { it > 0 }?.let { quantos(it, "pesagem", "pesagens") },
+                pendentesMudancas.takeIf { it > 0 }?.let { quantos(it, "mudança", "mudanças") }
+            ).joinToString(", ")
             add(
                 AlertaCampo(
-                    "Sem conexão com a internet",
-                    "As operações permanecem salvas no aparelho e aguardam sincronização.",
+                    TipoAlerta.AGUARDANDO_ENVIO,
+                    "Esperando para enviar",
+                    if (online) "$partes no celular." else "$partes no celular. Sobe sozinho quando a internet voltar.",
+                    Gravidade.INFO
+                )
+            )
+        } else if (!online) {
+            add(
+                AlertaCampo(
+                    TipoAlerta.SEM_INTERNET,
+                    "Sem internet",
+                    "Pode trabalhar: tudo fica salvo no celular.",
                     Gravidade.INFO
                 )
             )
         }
-        if (pendentesAnimais + pendentesAplicacoes + pendentesPesagens > 0) {
-            val itens = listOfNotNull(
-                pendentesAnimais.takeIf { it > 0 }?.let { "$it animais" },
-                pendentesAplicacoes.takeIf { it > 0 }?.let { "$it aplicações" },
-                pendentesPesagens.takeIf { it > 0 }?.let { "$it pesagens" }
-            )
+
+        // só informa: fora do curral é normal estar desligado, e a tela inicial já mostra
+        if (bastaoFora || balancaFora) {
             add(
                 AlertaCampo(
-                    "Operações aguardando envio",
-                    "${itens.joinToString(", ")} aguardando sincronização.",
+                    TipoAlerta.EQUIPAMENTO,
+                    when {
+                        bastaoFora && balancaFora -> "Bastão e balança desligados"
+                        bastaoFora -> "Bastão desligado"
+                        else -> "Balança desligada"
+                    },
+                    "Ligue e deixe perto do celular: conecta sozinho.",
                     Gravidade.INFO
                 )
             )
@@ -151,16 +238,16 @@ fun montarAlertas(
 // ===================================================================== dispensar alertas
 
 /**
- * Identifica um alerta para lembrar que o peão o dispensou. Os alertas não ficam guardados: são
+ * Identifica um alerta para lembrar que o usuário o dispensou. Os alertas não ficam guardados: são
  * calculados a partir do estado do app. Então a identidade é o conteúdo:
- *  - alerta que pede ação: gravidade + título + detalhe + brinco. Se a situação muda (outro erro,
- *    mais animais em carência), a assinatura muda e o alerta volta a aparecer;
- *  - alerta só de informação ("sem internet", "aguardando envio"): só gravidade + título, para os
+ *  - alerta que pede ação: tipo + título + detalhe + animais. Se a situação muda (outro erro, mais
+ *    animais em carência), a assinatura muda e o alerta volta a aparecer;
+ *  - alerta só de informação ("sem internet", "esperando para enviar"): só tipo + título, para os
  *    números do texto mudando não o trazerem de volta toda hora.
  */
 fun AlertaCampo.assinatura(): String =
-    if (gravidade == Gravidade.INFO) "${gravidade.name}|$titulo"
-    else "${gravidade.name}|$titulo|$detalhe|${brinco.orEmpty()}"
+    if (gravidade == Gravidade.INFO) "${tipo.name}|$titulo"
+    else "${tipo.name}|$titulo|$detalhe|${itens.map { listOf(it.titulo, it.texto) }.hashCode()}"
 
 /** Tira da lista os alertas que o peão dispensou. */
 fun List<AlertaCampo>.semDispensados(dispensados: Set<String>): List<AlertaCampo> =

@@ -86,7 +86,13 @@ internal fun PersonalizacaoOpcoes(perfil: PerfilTelas) {
             color = TextSecondary
         )
 
-        grupo("Tela inicial", "Quais atalhos aparecem") {
+        grupo("Tela inicial", "Alertas e quais atalhos aparecem") {
+            if (perfil.alertas) LinhaSwitch(
+                titulo = "Alertas importantes",
+                descricao = "Cadastro recusado, envio com falha e pesagem pela metade aparecem no início.",
+                marcado = Aparencia.avisosNoInicio,
+                onMudar = Aparencia::definirAvisosNoInicio
+            )
             AtalhoInicio.entries.filter { it.permitido(perfil) }.forEach { a ->
                 LinhaSwitch(
                     titulo = a.rotulo,

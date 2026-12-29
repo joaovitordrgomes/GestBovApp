@@ -335,44 +335,17 @@ fun AnimaisScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                // o topo já é descontado pelo cabeçalho verde, que vai até atrás da barra de status
+                .padding(bottom = padding.calculateBottomPadding())
                 .pointerInput(Unit) { detectTapGestures { focoGeral.clearFocus() } }
         ) {
             // ------------------------------------------------------------ cabeçalho
-            Row(
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BotaoCircular(
-                    icone = Icons.AutoMirrored.Outlined.ArrowBack,
-                    descricao = "Voltar",
-                    onClick = onVoltar
-                )
-
-                Text(
-                    text = "Animais",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = TextPrimary,
-                    maxLines = 1
-                )
-
-                BotaoBastao(bastao)
-            }
-
-            Text(
-                text = subtitulo,
-                modifier = Modifier.padding(start = 70.dp, end = 16.dp, bottom = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = if (letraGrande()) 2 else 1,
-                overflow = TextOverflow.Ellipsis
+            br.com.alura.gestbov.ui.caderneta.CabecalhoVerde(
+                titulo = "Animais",
+                subtitulo = subtitulo,
+                onVoltar = onVoltar,
+                direita = { BotaoBastao(bastao, compacto = true) }
             )
-
 
             if (animais.isNotEmpty()) {
                 ResumoCaderneta(animais)
@@ -731,7 +704,7 @@ private fun ResumoCaderneta(animais: List<Animal>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {

@@ -109,6 +109,9 @@ object Aparencia {
     /** A tela não apaga sozinha na pesagem e no manejo. */
     var telaLigada by mutableStateOf(true)
         private set
+    /** Tela inicial: os alertas importantes aparecem como notificação. */
+    var avisosNoInicio by mutableStateOf(true)
+        private set
     /** Atalhos que o usuário tirou da tela inicial (nomes de AtalhoInicio). */
     var atalhosEscondidos by mutableStateOf(emptySet<String>())
         private set
@@ -143,6 +146,7 @@ object Aparencia {
         vibrarLeitura = p.getBoolean("vibrar_leitura", true)
         botaoVoz = p.getBoolean("botao_voz", true)
         telaLigada = p.getBoolean("tela_ligada", true)
+        avisosNoInicio = p.getBoolean("avisos_no_inicio", true)
         // cópia: o conjunto que o Android devolve não pode ser guardado nem alterado
         atalhosEscondidos = p.getStringSet("atalhos_escondidos", null)?.toSet() ?: emptySet()
         segundosDesfazer = p.getInt("segundos_desfazer", SEGUNDOS_DESFAZER_PADRAO)
@@ -199,6 +203,11 @@ object Aparencia {
         prefs?.edit()?.putBoolean("tela_ligada", valor)?.apply()
     }
 
+    fun definirAvisosNoInicio(valor: Boolean) {
+        avisosNoInicio = valor
+        prefs?.edit()?.putBoolean("avisos_no_inicio", valor)?.apply()
+    }
+
     fun mostrarAtalho(nome: String, mostrar: Boolean) {
         atalhosEscondidos = if (mostrar) atalhosEscondidos - nome else atalhosEscondidos + nome
         prefs?.edit()?.putStringSet("atalhos_escondidos", atalhosEscondidos)?.apply()
@@ -216,6 +225,7 @@ object Aparencia {
         definirVibrarLeitura(true)
         definirBotaoVoz(true)
         definirTelaLigada(true)
+        definirAvisosNoInicio(true)
         definirSalvarAoLerBastao(false)
         definirSegundosDesfazer(SEGUNDOS_DESFAZER_PADRAO)
         atalhosEscondidos = emptySet()

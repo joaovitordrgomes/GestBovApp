@@ -1150,76 +1150,13 @@ fun CabecalhoManejo(
     /** Total esperado (estágio, lista): com ele o contador vira riscos de cinco. 0 = sem total. */
     total: Int = 0
 ) {
-    // Caderneta de curral: página clara, régua forte embaixo, sem faixa verde nem círculos.
-    val grande = letraGrande()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Background)
-            .statusBarsPadding()
-            .padding(horizontal = br.com.alura.gestbov.ui.caderneta.Grade.margem)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(
-                onClick = onVoltar,
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(start = 0.dp, end = 12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    "Voltar",
-                    modifier = Modifier.padding(start = 6.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = aplicados.toString(),
-                style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary
-            )
-            Text(
-                text = if (total > 0) "/$total" else " $rotuloContador",
-                style = MaterialTheme.typography.bodyLarge,
-                color = TextSecondary
-            )
-        }
-        Text(
-            text = titulo,
-            style = if (grande) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-            color = TextPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (subtitulo.isNotBlank()) {
-            Text(
-                text = subtitulo,
-                modifier = Modifier.padding(top = 2.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (total > 0) {
-            br.com.alura.gestbov.ui.caderneta.Riscos(
-                feitos = aplicados.coerceAtMost(total),
-                total = total,
-                modifier = Modifier.padding(top = 10.dp)
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        br.com.alura.gestbov.ui.caderneta.Regua()
-    }
+    br.com.alura.gestbov.ui.caderneta.CabecalhoVerde(
+        titulo = titulo,
+        subtitulo = subtitulo,
+        onVoltar = onVoltar,
+        direita = { br.com.alura.gestbov.ui.caderneta.ContadorCabecalho(aplicados, rotuloContador, total) },
+        embaixo = { if (total > 0) br.com.alura.gestbov.ui.caderneta.RiscosCabecalho(aplicados, total) }
+    )
 }
 
 private fun Context.acharActivity(): Activity? {

@@ -140,7 +140,8 @@ fun Brinco(
     )
     val altura = largura * 1.17f
     val furo = maxOf(10.dp, largura * 0.15f)
-    val tamanhoNumero = (largura.value * 0.38f)
+    // número comprido encolhe para caber inteiro (242479 aparecia como "2424")
+    val tamanhoNumero = largura.value * minOf(0.38f, 1.3f / numero.length.coerceAtLeast(1)).coerceAtLeast(0.13f)
     val texto = when (estado) {
         EstadoBrinco.Esperando -> TextSecondary
         EstadoBrinco.Confira -> WarningText
@@ -237,12 +238,14 @@ fun Riscos(
     feitos: Int,
     total: Int,
     modifier: Modifier = Modifier,
-    altura: Dp = 18.dp
+    altura: Dp = 18.dp,
+    corFeito: Color = CorRiscoFeito,
+    corFalta: Color = Border
 ) {
     val passo = altura * 0.2f
     val traco = maxOf(2.dp, altura * 0.11f)
-    val feito = CorRiscoFeito
-    val falta = Border
+    val feito = corFeito
+    val falta = corFalta
     FlowRow(
         modifier.semantics { contentDescription = "$feitos de $total" },
         horizontalArrangement = Arrangement.spacedBy(altura / 3),
@@ -721,59 +724,3 @@ fun SecaoCaderneta(
         conteudo()
     }
 }
-
-/** Topo de uma página da caderneta: "Voltar", título grande, apoio e a régua. */
-@Composable
-fun CabecalhoPagina(
-    titulo: String,
-    subtitulo: String?,
-    onVoltar: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .heightIn(min = Grade.alvoMinimo)
-                .clickable(onClick = onVoltar)
-                .semantics { contentDescription = "Voltar" },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
-                tint = TextPrimary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Voltar",
-                style = TextStyle(
-                    fontFamily = Rubik,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                ),
-                color = TextPrimary
-            )
-        }
-        Text(
-            titulo,
-            style = TextStyle(
-                fontFamily = Rubik,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp
-            ),
-            color = TextPrimary
-        )
-        if (!subtitulo.isNullOrBlank()) {
-            Text(
-                subtitulo,
-                modifier = Modifier.padding(top = 2.dp),
-                style = TextStyle(fontFamily = Inter, fontSize = 15.sp),
-                color = TextSecondary
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Regua()
-    }
-}
-

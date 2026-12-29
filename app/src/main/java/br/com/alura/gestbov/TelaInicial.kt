@@ -4,6 +4,8 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Share
+import br.com.alura.gestbov.ui.caderneta.IconesClarosNaBarraDeStatus
+import br.com.alura.gestbov.ui.caderneta.fundoCabecalho
 import br.com.alura.gestbov.ui.theme.SageGreen
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,7 +15,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Vaccines
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ModalBottomSheet
 import br.com.alura.gestbov.ui.caderneta.BotaoPrincipal
 import br.com.alura.gestbov.ui.caderneta.Grade
@@ -103,6 +104,13 @@ import br.com.alura.gestbov.bastao.BastaoBluetooth
 import br.com.alura.gestbov.bastao.StatusBastao
 import br.com.alura.gestbov.data.Animal
 import br.com.alura.gestbov.ui.AlertDialogPadrao
+import br.com.alura.gestbov.ui.AlertaCampo
+import br.com.alura.gestbov.ui.CartaoNotificacao
+import br.com.alura.gestbov.ui.MAXIMO_AVISOS_NO_INICIO
+import br.com.alura.gestbov.ui.TipoAlerta
+import br.com.alura.gestbov.ui.acao
+import br.com.alura.gestbov.ui.assinatura
+import br.com.alura.gestbov.ui.theme.Aparencia
 import br.com.alura.gestbov.ui.AtalhoInicio
 import br.com.alura.gestbov.ui.LocalTour
 import br.com.alura.gestbov.ui.IndicadoresEquipamentos
@@ -188,6 +196,10 @@ fun TelaInicialScreen(
     alertasPendentes: Int = 0,
     /** Algum deles é urgente (o selo fica vermelho em vez de amarelo). */
     alertasUrgentes: Boolean = false,
+    /** Alertas importantes, os mais graves antes: os primeiros aparecem aqui como notificação. */
+    avisos: List<AlertaCampo> = emptyList(),
+    onResolverAviso: (AlertaCampo) -> Unit = {},
+    onDispensarAviso: (AlertaCampo) -> Unit = {},
     operacoesAtivas: List<OperacaoAtiva> = emptyList(),
     /** O que este cargo vê (ver [br.com.alura.gestbov.ui.PerfilTelas]). */
     perfil: br.com.alura.gestbov.ui.PerfilTelas = br.com.alura.gestbov.ui.PerfilTelas.COMPLETO,
@@ -293,6 +305,9 @@ fun TelaInicialScreen(
             animais = animais,
             alertasPendentes = alertasPendentes,
             onAbrirAlertas = onAbrirAlertas,
+            avisos = avisos,
+            onResolverAviso = onResolverAviso,
+            onDispensarAviso = onDispensarAviso,
             onAparencia = onAbrirAparencia,
             modifier = Modifier.weight(1f)
         )
@@ -453,6 +468,9 @@ fun Conteudo(
     animais: List<Animal> = emptyList(),
     alertasPendentes: Int = 0,
     onAbrirAlertas: () -> Unit = {},
+    avisos: List<AlertaCampo> = emptyList(),
+    onResolverAviso: (AlertaCampo) -> Unit = {},
+    onDispensarAviso: (AlertaCampo) -> Unit = {},
     onAparencia: (() -> Unit)? = null
 ) {
     val pesagemAtiva = operacoesAtivas.firstOrNull { it.tipo == "Pesagem" }
@@ -483,7 +501,7 @@ fun Conteudo(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(PrimaryGreen, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                .fundoCabecalho()
                 .statusBarsPadding()
                 .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)
         ) {
@@ -572,10 +590,33 @@ fun Conteudo(
                 )
             }
 
+            // ------------------------------------------------ o que precisa de alguém
+            val noTour = LocalTour.current?.ativo == true
+            // pesagem aberta agora já está no cartão de cima
+            val importantes = avisos.filterNot { pesagemAtiva != null && it.tipo == TipoAlerta.PESAGEM_INCOMPLETA }
+            if (perfil.alertas && Aparencia.avisosNoInicio && !noTour && importantes.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    importantes.take(MAXIMO_AVISOS_NO_INICIO).forEach { alerta ->
+                        androidx.compose.runtime.key(alerta.assinatura()) {
+                            CartaoNotificacao(
+                                alerta = alerta,
+                                acao = alerta.acao(online, perfil),
+                                onAcao = { onResolverAviso(alerta) },
+                                onDispensar = { onDispensarAviso(alerta) }
+                            )
+                        }
+                    }
+                    if (alertasPendentes > minOf(importantes.size, MAXIMO_AVISOS_NO_INICIO)) {
+                        TextButton(onClick = onAbrirAlertas, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("Ver todos os alertas ($alertasPendentes)", color = AccentText)
+                        }
+                    }
+                }
+            }
+
             // ------------------------------------------------ atalhos
             data class Atalho(val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)
             // o cargo decide o que existe; o usuário escolhe o que aparece (Configurações). No tour, tudo.
-            val noTour = LocalTour.current?.ativo == true
             fun mostra(a: AtalhoInicio) = a.permitido(perfil) && (noTour || a.escolhido)
             val atalhos = buildList {
                 if (pesagemAtiva == null && mostra(AtalhoInicio.PESAR)) add(Atalho("Pesar", "balança + bastão", Icons.Outlined.Scale, "inicio.card.pesagem", onAbrirPesagem))
@@ -628,16 +669,8 @@ fun Conteudo(
                         "Em carência",
                         resumo.emCarencia.toString(),
                         Modifier.weight(1f),
-                        atencao = resumo.emCarencia > 0
-                    )
-                }
-                if (alertasPendentes > 0) {
-                    CartaoAviso(
-                        titulo = if (alertasPendentes == 1) "1 alerta pede atenção" else "$alertasPendentes alertas pedem atenção",
-                        texto = "Toque para ver",
-                        icone = Icons.Outlined.WarningAmber,
-                        atencao = true,
-                        onClick = onAbrirAlertas
+                        atencao = resumo.emCarencia > 0,
+                        onClick = if (perfil.alertas && resumo.emCarencia > 0) onAbrirAlertas else null
                     )
                 }
                 if (resumoDia != null && !resumoDia.vazio) {
@@ -672,23 +705,6 @@ private fun saudacao(): String {
 private fun dataDeHoje(): String =
     SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("pt-BR")).format(Date())
         .replaceFirstChar { it.uppercase() }
-
-/** Ícones da barra de status claros (o cabeçalho verde fica atrás dela). */
-@Composable
-private fun IconesClarosNaBarraDeStatus() {
-    val view = androidx.compose.ui.platform.LocalView.current
-    if (view.isInEditMode) return
-    val escuro = br.com.alura.gestbov.ui.theme.ModoTema.escuro
-    androidx.compose.runtime.DisposableEffect(escuro) {
-        var ctx: android.content.Context = view.context
-        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
-        val janela = (ctx as? android.app.Activity)?.window
-        val controle = janela?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
-        val anterior = controle?.isAppearanceLightStatusBars
-        controle?.isAppearanceLightStatusBars = false
-        onDispose { if (anterior != null) controle?.isAppearanceLightStatusBars = anterior }
-    }
-}
 
 /** Pílula de estado no cabeçalho verde: bolinha verde-clara (ok) ou amarela (confira). */
 @Composable
@@ -810,27 +826,26 @@ private fun NumeroRebanho(
     }
 }
 
-/** Linha-cartão para avisos e atalhos de uma linha (fotos, alertas, resumo do dia). */
+/** Linha-cartão para um atalho de uma linha (resumo do dia). */
 @Composable
 private fun CartaoAviso(
     titulo: String,
     texto: String,
     icone: ImageVector,
-    onClick: () -> Unit,
-    atencao: Boolean = false
+    onClick: () -> Unit
 ) {
     val forma = RoundedCornerShape(18.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (atencao) WarningBg else Surface, forma)
-            .border(1.dp, if (atencao) WarningText.copy(alpha = 0.35f) else Border, forma)
+            .background(Surface, forma)
+            .border(1.dp, Border, forma)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icone, contentDescription = null, tint = if (atencao) WarningText else AccentIcon, modifier = Modifier.size(26.dp))
+        Icon(icone, contentDescription = null, tint = AccentIcon, modifier = Modifier.size(26.dp))
         Column(Modifier.weight(1f)) {
             Text(titulo, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
             Text(texto, style = MaterialTheme.typography.bodySmall, color = TextSecondary)

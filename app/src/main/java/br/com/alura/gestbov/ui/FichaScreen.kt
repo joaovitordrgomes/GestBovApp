@@ -217,137 +217,149 @@ fun FichaScreen(
 
     val carenciaAte = ficha.carenciaAte
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Background),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item(key = "topo") {
-            TopoFicha(
-                animal = animal,
-                status = ficha.detalhe?.status,
-                emCarencia = carenciaAte != null,
-                onVoltar = onVoltar,
-                onEditar = if (podeEditar) ({ rfidParaVincular = null; campoFoco = null; editando = true }) else null,
-                bastao = bastao
-            )
-        }
+    Column(modifier.fillMaxSize().background(Background)) {
+        br.com.alura.gestbov.ui.caderneta.CabecalhoVerde(
+            titulo = "Brinco ${animal.brinco}",
+            subtitulo = listOfNotNull(
+                animal.categoria.takeIf { it.isNotBlank() },
+                if (animal.sexo == Sexo.FEMEA) "Fêmea" else "Macho",
+                animal.raca.takeIf { it.isNotBlank() },
+                idadeTexto(idadeEmMeses(animal.dataNascimento))
+            ).joinToString(" · "),
+            onVoltar = onVoltar,
+            descricaoVoltar = "Voltar para a lista",
+            direita = {
+                BotaoBastao(bastao, compacto = true)
+                if (podeEditar) IconButton(onClick = { rfidParaVincular = null; campoFoco = null; editando = true }) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Editar animal", tint = OnBrand)
+                }
+            }
+        )
 
-        if (animal.remotoId == null) {
-            item(key = "naoEnviado") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .background(WarningBg, RoundedCornerShape(12.dp))
-                        .padding(12.dp)
-                ) {
-                    Text(
-                        text = if (erroEnvio != null) {
-                            "Este animal não foi enviado para a base: $erroEnvio"
-                        } else {
-                            "Este animal ainda não foi enviado para a base. Ele sobe sozinho quando houver internet."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarningText
-                    )
-                    if (erroEnvio != null) {
-                        LinhaQuebravel(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { corrigir() }) {
-                                Text("Corrigir", color = WarningText, fontWeight = FontWeight.Bold)
-                            }
-                            if (onEnviarSemProtocolo != null && animal.protocoloEntrada.isNotBlank() &&
-                                erroDeProtocolo(erroEnvio)
-                            ) {
-                                TextButton(onClick = onEnviarSemProtocolo) {
-                                    Text("Enviar sem protocolo", color = WarningText)
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 14.dp,
+                bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "topo") {
+                IdentificacaoFicha(animal, status = ficha.detalhe?.status, emCarencia = carenciaAte != null)
+            }
+
+            if (animal.remotoId == null) {
+                item(key = "naoEnviado") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .background(WarningBg, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = if (erroEnvio != null) {
+                                "Este animal não foi enviado para a base: $erroEnvio"
+                            } else {
+                                "Este animal ainda não foi enviado para a base. Ele sobe sozinho quando houver internet."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningText
+                        )
+                        if (erroEnvio != null) {
+                            LinhaQuebravel(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { corrigir() }) {
+                                    Text("Corrigir", color = WarningText, fontWeight = FontWeight.Bold)
+                                }
+                                if (onEnviarSemProtocolo != null && animal.protocoloEntrada.isNotBlank() &&
+                                    erroDeProtocolo(erroEnvio)
+                                ) {
+                                    TextButton(onClick = onEnviarSemProtocolo) {
+                                        Text("Enviar sem protocolo", color = WarningText)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        aviso?.let { texto ->
-            item(key = "aviso") {
-                Text(
-                    texto,
+            aviso?.let { texto ->
+                item(key = "aviso") {
+                    Text(
+                        texto,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SuccessBg, RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        color = SuccessText,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            if (carenciaAte != null) {
+                item(key = "carencia") { BannerCarencia(carenciaAte) }
+            }
+
+            item(key = "acoes") {
+                Button(
+                    onClick = { aplicando = true },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SuccessBg, RoundedCornerShape(10.dp))
-                        .padding(12.dp),
-                    color = SuccessText,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                        .heightIn(min = 50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryGreen,
+                        contentColor = OnBrand,
+                        disabledContainerColor = PrimaryGreen.copy(alpha = 0.4f),
+                        disabledContentColor = OnBrand
+                    )
+                ) {
+                    Icon(
+                        Icons.Outlined.Vaccines,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.size(10.dp))
+                    Text("Aplicar medicamento", style = MaterialTheme.typography.titleSmall)
+                }
             }
-        }
 
-        if (carenciaAte != null) {
-            item(key = "carencia") { BannerCarencia(carenciaAte) }
-        }
-
-        item(key = "acoes") {
-            Button(
-                onClick = { aplicando = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryGreen,
-                    contentColor = OnBrand,
-                    disabledContainerColor = PrimaryGreen.copy(alpha = 0.4f),
-                    disabledContentColor = OnBrand
-                )
-            ) {
-                Icon(
-                    Icons.Outlined.Vaccines,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.size(10.dp))
-                Text("Aplicar medicamento", style = MaterialTheme.typography.titleSmall)
+            if (anotacoes.isNotEmpty()) {
+                item(key = "anotacoes") {
+                    CardAnotacoesAnimal(
+                        anotacoes = anotacoes,
+                        eventos = eventosAnimal,
+                        podeAplicar = true,
+                        onAplicarTratamento = { aplicando = true }
+                    )
+                }
             }
-        }
 
-        if (anotacoes.isNotEmpty()) {
-            item(key = "anotacoes") {
-                CardAnotacoesAnimal(
-                    anotacoes = anotacoes,
+            if (plano != null) {
+                item(key = "plano") {
+                    CardPlanoSanitario(
+                        plano = plano,
+                        naBase = animal.remotoId != null,
+                        onCarregarItens = onCarregarItens,
+                        onAplicarEtapa = { etapaParaAplicar = it; aplicando = true }
+                    )
+                }
+            }
+
+            item(key = "resumo") { CardResumo(animal, ficha) }
+            item(key = "desempenho") { CardDesempenho(animal, ficha, eventosAnimal) }
+
+            item(key = "historicoAtividades") {
+                CardHistoricoAtividades(
                     eventos = eventosAnimal,
-                    podeAplicar = true,
-                    onAplicarTratamento = { aplicando = true }
+                    ficha = ficha,
+                    onRecarregar = onForcarRecarga ?: onRecarregar
                 )
             }
-        }
-
-        if (plano != null) {
-            item(key = "plano") {
-                CardPlanoSanitario(
-                    plano = plano,
-                    naBase = animal.remotoId != null,
-                    onCarregarItens = onCarregarItens,
-                    onAplicarEtapa = { etapaParaAplicar = it; aplicando = true }
-                )
-            }
-        }
-
-        item(key = "resumo") { CardResumo(animal, ficha) }
-        item(key = "desempenho") { CardDesempenho(animal, ficha, eventosAnimal) }
-
-        item(key = "historicoAtividades") {
-            CardHistoricoAtividades(
-                eventos = eventosAnimal,
-                ficha = ficha,
-                onRecarregar = onForcarRecarga ?: onRecarregar
-            )
         }
     }
 
@@ -445,81 +457,27 @@ fun FichaScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopoFicha(
-    animal: Animal,
-    status: String?,
-    emCarencia: Boolean,
-    onVoltar: () -> Unit,
-    onEditar: (() -> Unit)?,
-    bastao: BastaoBluetooth?
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(top = 12.dp),
+private fun IdentificacaoFicha(animal: Animal, status: String?, emCarencia: Boolean) {
+    // FlowRow: brinco, nome e selos quebram de linha sozinhos em tela estreita
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onVoltar)
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    "Voltar para a lista",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
-            BotaoBastao(bastao)
-            if (onEditar != null) IconButton(onClick = onEditar) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Editar animal", tint = AccentText)
-            }
-        }
-
-        // FlowRow: brinco, nome e selos quebram de linha sozinhos em tela estreita
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            br.com.alura.gestbov.ui.caderneta.Brinco(animal.brinco, largura = 88.dp)
-            if (animal.nome.isNotBlank()) {
-                Text(
-                    animal.nome,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary
-                )
-            }
-            val situacao = status?.replaceFirstChar { it.uppercase() } ?: "Ativo"
-            Badge(
-                situacao,
-                fundo = if (situacao.equals("ativo", true)) SuccessBg else Border,
-                cor = if (situacao.equals("ativo", true)) SuccessText else TextSecondary
+        br.com.alura.gestbov.ui.caderneta.Brinco(animal.brinco, largura = 88.dp)
+        if (animal.nome.isNotBlank()) {
+            Text(
+                animal.nome,
+                style = MaterialTheme.typography.headlineMedium,
+                color = TextPrimary
             )
-            if (emCarencia) Badge("Em carência", fundo = WarningBg, cor = WarningText)
         }
-
-        val partes = listOfNotNull(
-            animal.categoria.takeIf { it.isNotBlank() },
-            if (animal.sexo == Sexo.FEMEA) "Fêmea" else "Macho",
-            animal.raca.takeIf { it.isNotBlank() },
-            idadeTexto(idadeEmMeses(animal.dataNascimento))
+        val situacao = status?.replaceFirstChar { it.uppercase() } ?: "Ativo"
+        Badge(
+            situacao,
+            fundo = if (situacao.equals("ativo", true)) SuccessBg else Border,
+            cor = if (situacao.equals("ativo", true)) SuccessText else TextSecondary
         )
-        Text(
-            partes.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
+        if (emCarencia) Badge("Em carência", fundo = WarningBg, cor = WarningText)
     }
 }
 

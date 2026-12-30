@@ -8,10 +8,8 @@ import java.time.LocalDate
 /*
  * Protocolos sanitários de um animal: o vínculo, as etapas e o que falta fazer.
  *
- * As situações são as de app/pendencias.py do backend (docs/protocolos.md, Vínculo e pendências).
- * As ROTAS ainda não existem lá: os nomes de campo daqui são a proposta do app. Quando saírem, o
- * que mudar se acerta neste arquivo e nas rotas de GestBovApi.kt; as telas só conhecem as classes
- * abaixo. Enquanto a base não responder à lista de pendências, o app esconde a função inteira.
+ * O formato é o de docs/protocolos-doses.md do backend, e as situações as de app/pendencias.py.
+ * Se a base não tiver uma destas rotas, o app esconde só a tela dela.
  */
 
 // ==================================================================== situações
@@ -38,7 +36,7 @@ enum class SituacaoEtapa(val codigo: String, val grupo: GrupoEtapa, val rotulo: 
     NAO_SE_APLICA("nao_se_aplica", GrupoEtapa.NADA_AGORA, "Não é para este animal"),
     REALIZADA("realizada", GrupoEtapa.RESOLVIDA, "Feita"),
     FEITA_FORA("feita_fora", GrupoEtapa.RESOLVIDA, "Feita fora"),
-    DISPENSADA("dispensada", GrupoEtapa.RESOLVIDA, "Dispensada");
+    DISPENSADA("dispensada", GrupoEtapa.RESOLVIDA, "Pulada");
 
     companion object {
         fun de(codigo: String?): SituacaoEtapa =
@@ -57,6 +55,9 @@ data class ItemDaEtapa(
     val falta: Boolean = false
 )
 
+/** Produto já dado numa etapa. [data]: yyyy-MM-dd. */
+data class DoseDada(val nome: String, val dose: Double?, val unidade: String?, val data: String?)
+
 data class EtapaDoProtocolo(
     val id: String,
     val nome: String,
@@ -73,14 +74,47 @@ data class EtapaDoProtocolo(
     val porIdade: Boolean = false,
     val idadeMaxMeses: Int? = null,
     /** A base disse se há idade máxima (mesmo que seja "não há")? */
-    val informouIdadeMax: Boolean = true
+    val informouIdadeMax: Boolean = true,
+    val idadeMinMeses: Int? = null,
+    /** O que já foi dado nesta etapa. Na incompleta, evita repetir a dose. */
+    val aplicados: List<DoseDada> = emptyList(),
+    /** Quando e por quem foi feita ou decidida, e o motivo de quem pulou. */
+    val registradaEm: String? = null,
+    val registradaPor: String? = null,
+    val justificativa: String? = null,
+    /** Saiu do protocolo depois de feita ou decidida: só aparece, não recebe mais nada. */
+    val removida: Boolean = false
 ) {
+    /** Etapa feita em parte: o que ainda não foi dado. */
+    val faltam: List<ItemDaEtapa> get() = itens.filter { it.falta }
+
     /** Os produtos que uma aplicação de agora precisa levar. */
-    val paraAplicar: List<ItemDaEtapa> get() = itens.filter { it.falta }.ifEmpty { itens }
+    val paraAplicar: List<ItemDaEtapa> get() = faltam.ifEmpty { itens }
 
     /** Dá para registrar a aplicação por aqui? */
     val podeAplicar: Boolean
-        get() = itens.isNotEmpty() && (situacao.grupo == GrupoEtapa.APLICAR || situacao == SituacaoEtapa.DISPONIVEL)
+        get() = !removida && itens.isNotEmpty() && (situacao.grupo == GrupoEtapa.APLICAR || situacao in APLICA_ANTES)
+
+    /** Marcar outro dia. Numa pulada, é como se volta atrás. */
+    val podeAdiar: Boolean get() = !removida && faltam.isEmpty() && situacao in ADIAVEIS
+
+    /** Pular a etapa; feita em parte, pular só o que falta. */
+    val podePular: Boolean
+        get() = !removida && (situacao.grupo == GrupoEtapa.APLICAR || situacao in PULAVEIS)
+
+    /** Por que não pode ser aplicada em [dia]; null = pode. A mesma conta da base: vale a idade no dia da dose. */
+    fun recusa(nascimento: LocalDate?, dia: LocalDate): String? {
+        if (!porIdade) return null
+        if (nascimento == null) return "Falta a data de nascimento do animal."
+        val min = idadeMinMeses ?: 0
+        return when {
+            dia < dataDaIdade(nascimento, min) ->
+                if (min == 0) "Essa data é antes do nascimento." else "Nesse dia ele ainda não completou ${meses(min)}."
+            idadeMaxMeses != null && dia > dataDaIdade(nascimento, idadeMaxMeses) ->
+                "Nesse dia ele já passou de ${meses(idadeMaxMeses)}."
+            else -> null
+        }
+    }
 
     /**
      * A etapa como está em [hoje] (yyyy-MM-dd). Sem internet, o que foi guardado ontem envelhece:
@@ -111,6 +145,20 @@ data class EtapaDoProtocolo(
     }
 
     private companion object {
+        fun meses(n: Int) = if (n == 1) "1 mês" else "$n meses"
+
+        /** Sem ser hora ainda, mas a base aceita a dose. */
+        val APLICA_ANTES = setOf(
+            SituacaoEtapa.DISPONIVEL, SituacaoEtapa.PREVISTA, SituacaoEtapa.PROGRAMADA, SituacaoEtapa.REQUER_DECISAO
+        )
+        val ADIAVEIS = setOf(
+            SituacaoEtapa.PENDENTE, SituacaoEtapa.ATRASADA, SituacaoEtapa.REQUER_DECISAO,
+            SituacaoEtapa.PREVISTA, SituacaoEtapa.PROGRAMADA, SituacaoEtapa.DISPENSADA
+        )
+        val PULAVEIS = setOf(
+            SituacaoEtapa.FORA_DA_JANELA, SituacaoEtapa.SEM_DATA, SituacaoEtapa.REQUER_DECISAO,
+            SituacaoEtapa.AGUARDANDO_REFERENCIA, SituacaoEtapa.PREVISTA, SituacaoEtapa.PROGRAMADA
+        )
         val ESPERANDO_DATA = setOf(SituacaoEtapa.PREVISTA, SituacaoEtapa.PROGRAMADA, SituacaoEtapa.SUSPENSA)
     }
 }
@@ -131,7 +179,9 @@ data class ProtocoloDoAnimal(
     val protocoloId: String?,
     val nome: String,
     val inicio: String?,
-    val etapas: List<EtapaDoProtocolo>
+    val etapas: List<EtapaDoProtocolo>,
+    /** false = desativado no site: mostra, mas não pede nem aceita nada pelo app. */
+    val vigente: Boolean = true
 )
 
 /** Uma etapa que pede ação, de um animal da fazenda. */
@@ -172,28 +222,36 @@ fun List<PendenciaDaFazenda>.porEtapa(grupo: GrupoEtapa): List<GrupoPendencia> =
 
 // ==================================================================== o que vai para a base
 
-/** POST /animais/{id}/protocolos */
-data class VincularProtocoloRequest(
-    @SerializedName("protocolo_id") val protocoloId: String,
-    val inicio: String
-)
+/** POST /protocolos/{id}/vinculos. Conta a partir de hoje. Quem já está no protocolo não muda. */
+data class VincularProtocoloRequest(@SerializedName("animal_ids") val animalIds: List<String>)
 
-/** POST /animais/{id}/protocolos/{vinculo}/encerrar */
+/** POST /vinculos/{id}/encerrar */
 data class EncerrarProtocoloRequest(val motivo: String)
 
 data class DoseAplicada(@SerializedName("item_id") val itemId: String, val dose: Double)
 
-/**
- * POST /animais/{id}/protocolos/{vinculo}/execucoes. [situacao] é a de protocolo_execucoes:
- * realizada (com [itens]), externa, programada ou dispensada (com [justificativa]).
- */
-data class ExecucaoRequest(
-    @SerializedName("etapa_id") val etapaId: String,
-    val situacao: String,
-    val data: String,
-    val itens: List<DoseAplicada>? = null,
-    val justificativa: String? = null
-)
+/** O que se manda para /vinculos/{vinculo}/etapas/{etapa}/... Datas em yyyy-MM-dd. */
+sealed interface AcaoEtapa {
+    /** .../realizar: só o que foi dado mesmo. O que ficou de fora continua faltando. */
+    data class Realizar(val data: String, val itens: List<DoseAplicada>) : AcaoEtapa
+
+    /** .../adiar: até [MAX_DIAS_ADIAR] dias. */
+    data class Adiar(val data: String, val justificativa: String?) : AcaoEtapa
+
+    /** .../pular: [faltam] = só estes, de uma etapa feita em parte; null = a etapa inteira. */
+    data class Pular(val data: String, val justificativa: String, val faltam: List<String>?) : AcaoEtapa
+}
+
+const val MAX_DIAS_ADIAR = 365L
+
+/** O que a própria ficha já mostra depois de gravar: repetir em aviso só atrapalha. */
+private val AVISOS_JA_NA_TELA = setOf("fora_do_prazo", "antes_da_data", "decisao_substituida", "etapa_incompleta")
+
+/** Da resposta de vincular, realizar, adiar e pular: os recados da base que a pessoa precisa ler. */
+fun JsonElement.avisosDoProtocolo(): List<String> =
+    takeIf { it.isJsonObject }?.asJsonObject?.get("avisos").lista()
+        .filter { it.txt("code") !in AVISOS_JA_NA_TELA }
+        .mapNotNull { it.txt("msg") }
 
 // ==================================================================== leitura (tolerante)
 
@@ -217,17 +275,20 @@ private fun JsonObject.txt(vararg chaves: String): String? {
 
 private fun JsonObject.num(vararg chaves: String): Double? = txt(*chaves)?.replace(',', '.')?.toDoubleOrNull()
 
+private fun JsonObject.obj(chave: String): JsonObject? = get(chave)?.takeIf { it.isJsonObject }?.asJsonObject
+
 private fun JsonObject.paraEtapa(): EtapaDoProtocolo? {
-    val id = txt("etapa_id", "id") ?: return null
+    val id = txt("etapa_id") ?: return null
     val faltam = get("faltam")?.takeIf { it.isJsonArray }?.asJsonArray
         ?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asString }.orEmpty().toSet()
+    val execucao = obj("execucao")
     return EtapaDoProtocolo(
         id = id,
-        nome = txt("etapa_nome", "nome") ?: "Etapa",
+        nome = txt("nome") ?: "Etapa",
         ordem = num("ordem")?.toInt() ?: 0,
-        situacao = SituacaoEtapa.de(txt("estado", "situacao")),
-        prevista = txt("prevista", "data_prevista")?.take(10),
-        limite = txt("limite", "data_limite")?.take(10),
+        situacao = SituacaoEtapa.de(txt("estado")),
+        prevista = txt("prevista")?.take(10),
+        limite = txt("limite")?.take(10),
         aviso = txt("aviso"),
         itens = get("itens").lista().mapNotNull { o ->
             val item = o.txt("item_id") ?: return@mapNotNull null
@@ -236,36 +297,63 @@ private fun JsonObject.paraEtapa(): EtapaDoProtocolo? {
                 o.txt("unidade_aplicacao", "unidade"), falta = item in faltam
             )
         },
-        porIdade = txt("gatilho") == "idade" || num("idade_max_meses") != null,
+        porIdade = txt("gatilho") == "idade",
         idadeMaxMeses = num("idade_max_meses")?.toInt(),
-        informouIdadeMax = has("idade_max_meses")
+        informouIdadeMax = has("idade_max_meses"),
+        idadeMinMeses = num("idade_min_meses")?.toInt(),
+        // na ficha vem dentro da execução; na lista da fazenda, solto
+        aplicados = (execucao ?: this).get("aplicados").lista().map {
+            DoseDada(it.txt("item_nome") ?: "Produto", it.num("dose"), it.txt("unidade"), it.txt("data")?.take(10))
+        },
+        registradaEm = execucao?.txt("data")?.take(10),
+        registradaPor = execucao?.txt("registrado_por_nome"),
+        justificativa = execucao?.txt("justificativa"),
+        removida = txt("removida") == "true"
     )
 }
 
 /** GET /animais/{id}/protocolos: só os vínculos abertos. */
-fun JsonElement.paraProtocolosDoAnimal(): List<ProtocoloDoAnimal> = lista("items", "itens", "protocolos", "data")
+fun JsonElement.paraProtocolosDoAnimal(): List<ProtocoloDoAnimal> = lista("protocolos")
     .filter { it.txt("encerrado_em") == null }
     .mapNotNull { o ->
         ProtocoloDoAnimal(
-            id = o.txt("vinculo_id", "id") ?: return@mapNotNull null,
-            protocoloId = o.txt("protocolo_id"),
-            nome = o.txt("protocolo_nome", "nome") ?: "Protocolo",
+            id = o.txt("vinculo_id") ?: return@mapNotNull null,
+            protocoloId = o.obj("protocolo")?.txt("id"),
+            nome = o.obj("protocolo")?.txt("nome") ?: "Protocolo",
             inicio = o.txt("inicio")?.take(10),
-            etapas = o.get("etapas").lista().mapNotNull { it.paraEtapa() }
+            etapas = o.get("etapas").lista().mapNotNull { it.paraEtapa() },
+            vigente = o.txt("vigente") != "false"
         )
     }
 
-/** GET /protocolos/pendencias: uma linha por animal e etapa. */
-fun JsonElement.paraPendencias(): List<PendenciaDaFazenda> = lista("items", "itens", "pendencias", "data")
+/** GET /pendencias: uma linha por animal e etapa. A situação vem ao lado da etapa, não dentro dela. */
+fun JsonElement.paraPendencias(): List<PendenciaDaFazenda> = lista("items")
     .mapNotNull { o ->
+        val animal = o.obj("animal") ?: return@mapNotNull null
+        val junto = JsonObject()
+        o.entrySet().filter { it.key != "etapa" }.forEach { junto.add(it.key, it.value) }
+        o.obj("etapa")?.entrySet()?.forEach { junto.add(it.key, it.value) }
         PendenciaDaFazenda(
-            animalId = o.txt("animal_id") ?: return@mapNotNull null,
-            brinco = o.txt("brinco", "animal_brinco") ?: "sem brinco",
+            animalId = animal.txt("id") ?: return@mapNotNull null,
+            brinco = animal.txt("brinco") ?: "sem brinco",
             vinculoId = o.txt("vinculo_id") ?: return@mapNotNull null,
-            protocolo = o.txt("protocolo_nome", "protocolo") ?: "Protocolo",
-            etapa = (o.get("etapa")?.takeIf { it.isJsonObject }?.asJsonObject ?: o).paraEtapa() ?: return@mapNotNull null
+            protocolo = o.obj("protocolo")?.txt("nome") ?: "Protocolo",
+            etapa = junto.paraEtapa() ?: return@mapNotNull null
         )
     }
+
+/** A página seguinte de GET /pendencias; null = acabou. */
+fun JsonElement.proximoCursor(): String? = takeIf { it.isJsonObject }?.asJsonObject?.txt("proximo_cursor")
+
+/**
+ * As páginas de GET /pendencias numa lista só, para guardar no celular de uma vez. Quem mudou de
+ * lugar entre duas páginas vem repetido: vale a leitura mais nova.
+ */
+fun List<JsonElement>.juntarPaginas(): JsonElement {
+    val unicas = LinkedHashMap<Pair<String?, String?>, JsonObject>()
+    for (pagina in this) for (o in pagina.lista("items")) unicas[o.txt("vinculo_id") to o.obj("etapa")?.txt("etapa_id")] = o
+    return JsonObject().apply { add("items", com.google.gson.JsonArray().also { unicas.values.forEach(it::add) }) }
+}
 
 // ==================================================================== aplicar no manejo
 

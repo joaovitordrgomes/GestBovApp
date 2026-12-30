@@ -222,7 +222,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
     /** Protocolos de cada animal e o que falta fazer. Escondido enquanto a base não tiver as rotas. */
     val protocolosSanitarios = ProtocolosSanitarios(
         app, api, viewModelScope,
-        aoAplicar = { itensBuscadosEm = 0L; carregarFicha(it, forcar = true) }
+        aoAplicar = { estoque.mudou(); carregarFicha(it, forcar = true) }
     ) { _sessao.value?.fazendaId }
 
     private val sincronizadorRebanho = SincronizadorRebanho(
@@ -1132,11 +1132,9 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         _erroEnvio.value = null
         _ultimaSincronizacao.value = null
         prefsSync.edit().remove("ultima_sincronizacao").apply()
-        itensCache = emptyMap()
-        _itensDesatualizados.value = false
+        estoque.limpar()
         resolvedor.limpar()
         synchronized(cacheFichas) { cacheFichas.clear() }
-        itensBuscadosEm = 0L
         listasBuscadasEm = 0L
     }
 
@@ -2517,41 +2515,40 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Produtos aplicáveis do estoque (medicamento, vacina, vermífugo). */
-    private var itensCache: Map<String, ItemSanitario> = emptyMap()
-
     private val gson = Gson()
 
-    /** true = a lista de produtos veio do aparelho (sem internet): o saldo pode estar defasado. */
-    private val _itensDesatualizados = MutableStateFlow(false)
-    val itensDesatualizados: StateFlow<Boolean> = _itensDesatualizados.asStateFlow()
+    /** Produtos aplicáveis do estoque, guardados no celular. Lazy: [api] é criado depois. */
+    private val estoque by lazy {
+        EstoqueDoCelular(
+            viewModelScope,
+            fazendaAtual = { _sessao.value?.fazendaId },
+            online = { _online.value },
+            buscar = { api.listarItensEstoque().paraItensSanitarios() },
+            ler = { fazendaId ->
+                runCatching {
+                    gson.fromJson<List<ItemSanitario>>(
+                        prefsSync.getString("itens_sanitarios_$fazendaId", null),
+                        object : TypeToken<List<ItemSanitario>>() {}.type
+                    )
+                }.getOrNull().orEmpty()
+            },
+            salvar = { fazendaId, itens ->
+                prefsSync.edit().putString("itens_sanitarios_$fazendaId", gson.toJson(itens)).apply()
+            }
+        )
+    }
+    val itensDesatualizados: StateFlow<Boolean> get() = estoque.desatualizado
 
-    private fun salvarItensCache(fazendaId: String, itens: List<ItemSanitario>) {
-        prefsSync.edit().putString("itens_sanitarios_$fazendaId", gson.toJson(itens)).apply()
+    private fun descontarDoEstoque(dados: DadosAplicacao) {
+        if (dados.protocolo == null) estoque.descontar(dados.item.id, dados.dosePorAnimal)
+        else dados.protocolo.itens.forEach { i -> i.dose?.let { estoque.descontar(i.itemId, it) } }
     }
 
-    private fun lerItensCache(fazendaId: String): List<ItemSanitario> =
-        runCatching {
-            gson.fromJson<List<ItemSanitario>>(
-                prefsSync.getString("itens_sanitarios_$fazendaId", null),
-                object : TypeToken<List<ItemSanitario>>() {}.type
-            )
-        }.getOrNull().orEmpty()
-
-    /** Aplicou sem internet: abate do saldo guardado, para o próximo lote já contar com isso. */
-    private fun descontarSaldoCache(fazendaId: String, itemId: String, dose: Double) {
-        val atual = lerItensCache(fazendaId)
-        if (atual.isEmpty()) return
-        val novo = atual.map {
-            val saldo = it.saldoAplicacao
-            if (it.id == itemId && saldo != null) it.copy(saldoAplicacao = saldo - dose) else it // pode ficar negativo
-        }
-        salvarItensCache(fazendaId, novo)
-        itensCache = novo.associateBy { it.id }
+    /** Deixa no celular o que o curral precisa sem internet, antes de alguém abrir a tela. */
+    private fun guardarParaOCurral(forcar: Boolean) {
+        estoque.carregar(forcar)
+        if (forcar || _protocolosManejo.value == null) carregarProtocolosManejo()
     }
-
-    /** Quando a lista de produtos veio da base (0 = nunca, ou invalidada por uma aplicação). */
-    private var itensBuscadosEm = 0L
 
     // ---- protocolos no manejo: ficam guardados no celular, para escolher sem internet
     private val _protocolosManejo = MutableStateFlow<List<br.com.alura.gestbov.api.ProtocoloParaAplicar>?>(null)
@@ -2578,41 +2575,9 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun carregarItensSanitarios(onResultado: (Result<List<ItemSanitario>>) -> Unit) {
-        val fazendaId = _sessao.value?.fazendaId
-        // buscou há menos de 5 min (e nada foi aplicado desde então): devolve da memória,
-        // sem esperar a rede. Manejo, aplicação e protocolo abrem com os produtos na hora.
-        if (itensCache.isNotEmpty() && !_itensDesatualizados.value &&
-            System.currentTimeMillis() - itensBuscadosEm < ITENS_FRESCOS_MS
-        ) {
-            onResultado(Result.success(itensCache.values.sortedBy { it.nome.lowercase() }))
-            return
-        }
-        viewModelScope.launch {
-            val r = try {
-                val lista = api.listarItensEstoque().paraItensSanitarios()
-                if (_sessao.value?.fazendaId != fazendaId) return@launch // saiu ou trocou de conta
-                itensBuscadosEm = System.currentTimeMillis()
-                itensCache = lista.associateBy { it.id }
-                if (fazendaId != null) salvarItensCache(fazendaId, lista)
-                _itensDesatualizados.value = false
-                Result.success(lista)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // sem internet: usa o estoque da última vez que carregou (permite aplicar offline)
-                val guardado = fazendaId?.let { lerItensCache(it) }.orEmpty()
-                if (guardado.isNotEmpty()) {
-                    itensCache = guardado.associateBy { it.id }
-                    _itensDesatualizados.value = true
-                    Result.success(guardado)
-                } else {
-                    Result.failure(e)
-                }
-            }
-            onResultado(r)
-        }
-    }
+    /** [onResultado] pode vir duas vezes: na hora, com o que está no celular, e com o que mudou na base. */
+    fun carregarItensSanitarios(onResultado: (Result<List<ItemSanitario>>) -> Unit) =
+        estoque.carregar(onResultado = onResultado)
 
     /**
      * Registra a aplicação na base (a baixa no estoque e a carência são calculadas lá). Sem
@@ -2628,7 +2593,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         onResultado: (String?) -> Unit
     ) {
         val remotoId = animal.remotoId
-        val produto = itensCache[itemId]
+        val produto = estoque[itemId]
         val podeGuardar = produto != null
         if (remotoId == null && !podeGuardar) {
             onResultado("Este animal ainda não subiu para a base. Sincronize com internet antes.")
@@ -2668,7 +2633,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
                 onResultado(null)
-                itensBuscadosEm = 0L // o saldo do produto mudou
+                estoque.descontar(itemId, dose)
+                estoque.mudou()
                 carregarFicha(animal, forcar = true) // histórico e carência novos
             } catch (e: CancellationException) {
                 throw e
@@ -2769,6 +2735,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                             chave
                         ).garantirSucesso()
                         feitos++
+                        descontarDoEstoque(dados)
                         marcar(animal)
                         registrarEventos(
                             listOfNotNull(
@@ -2807,7 +2774,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _lote.value = _lote.value.copy(feitos = feitos, salvos = salvos, falhas = falhas.toList())
             }
-            itensBuscadosEm = 0L // saldo dos produtos mudou na base
+            estoque.mudou()
             // a tela também limpa, mas com o celular bloqueado ela só faria isso ao voltar
             if (falhas.isEmpty()) {
                 withContext(Dispatchers.IO) { manejoAberto.terminar() }
@@ -2879,8 +2846,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 val fim = Calendar.getInstance().apply { timeInMillis = quando; add(Calendar.DAY_OF_YEAR, dias) }
                 estimarCarencia(remotoId, fim.timeInMillis.paraDataApi())
             }
-            if (dados.protocolo == null) descontarSaldoCache(fazendaId, dados.item.id, dados.dosePorAnimal)
-            else dados.protocolo.itens.forEach { i -> i.dose?.let { descontarSaldoCache(fazendaId, i.itemId, it) } }
+            descontarDoEstoque(dados)
             true
         } catch (e: CancellationException) {
             throw e
@@ -2917,7 +2883,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
     fun sincronizarSeDesatualizado() {
         val ultima = _ultimaSincronizacao.value ?: 0L
         val recente = System.currentTimeMillis() - ultima < 2 * 60_000L
-        if (recente && pendentes.value == 0) return
+        if (recente && pendentes.value == 0) return guardarParaOCurral(forcar = false)
         sincronizar()
     }
 
@@ -2950,6 +2916,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { envio.mortes.enviar(fazendaId) }
                     .onFailure { if (it is CancellationException) throw it }
                 sincronizarHistorico(remotos)
+                guardarParaOCurral(forcar = true)
                 // tudo o que ainda está só no celular (animal com erro já tem o aviso dele)
                 val aguardando = listOf(
                     db.animalDao().listar(fazendaId)
@@ -3205,7 +3172,6 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         private const val ESPERA_FOTOS_FALHA_MS = 60_000L
 
         private const val FICHA_FRESCA_MS = 60_000L
-        private const val ITENS_FRESCOS_MS = 5 * 60_000L
         private const val LISTAS_FRESCAS_MS = 2 * 60_000L
 
         /** 500 páginas x 200 = 100 mil animais: bem acima de qualquer fazenda. */

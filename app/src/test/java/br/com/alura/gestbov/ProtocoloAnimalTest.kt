@@ -1,6 +1,7 @@
 package br.com.alura.gestbov
 
 import br.com.alura.gestbov.api.*
+import com.google.gson.Gson
 import com.google.gson.JsonParser
 import org.junit.Assert.*
 import org.junit.Test
@@ -73,29 +74,116 @@ class ProtocoloAnimalTest {
         assertFalse(etapa(SituacaoEtapa.DESCONHECIDA).podeAplicar)
     }
 
+    // o formato de docs/protocolos-doses.md
+    private val doAnimal = """{"hoje":"2026-12-30","animal":{"id":"a1","brinco":"214","status":"ativo"},"protocolos":[
+      {"vinculo_id":"v1","protocolo":{"id":"p1","nome":"Bezerra completa","ativo":true},"inicio":"2026-12-05","vigente":true,"encerrado_em":null,"etapas":[
+        {"etapa_id":"e1","nome":"Entrada","ordem":1,"gatilho":"entrada","filtro_sexo":null,"idade_min_meses":null,"idade_max_meses":null,
+         "grupo":"aplicar","estado":"incompleta","prevista":null,"limite":null,"aviso":null,"faltam":["b"],
+         "itens":[{"item_id":"a","item_nome":"Ivomec","dose":5.0,"unidade_aplicacao":"ml","saldo":100.0},{"item_id":"b","item_nome":"Vacina Y","dose":2.0,"unidade_aplicacao":"ml","saldo":0.0}],
+         "execucao":{"id":"x1","situacao":"realizada","data":"2026-12-05","justificativa":null,"registrado_por_nome":"João Peão",
+           "aplicados":[{"item_id":"a","item_nome":"Ivomec","dose":5.0,"unidade":"ml","data":"2026-12-05"}],"pulados":[]}},
+        {"etapa_id":"e3","nome":"Brucelose","ordem":3,"gatilho":"idade","filtro_sexo":"femea","idade_min_meses":3,"idade_max_meses":8,
+         "grupo":"aplicar","estado":"pendente","prevista":"2026-09-10","limite":"2027-02-10","aviso":null,"faltam":[],
+         "itens":[{"item_id":"c","item_nome":"B19","dose":2.0,"unidade_aplicacao":"ml"}],"execucao":null},
+        {"etapa_id":"e4","nome":"Antiga","ordem":4,"gatilho":"manual","estado":"dispensada","faltam":[],"itens":[],"removida":true,
+         "execucao":{"data":"2026-12-06","justificativa":"Já tomou","registrado_por_nome":"Ana","aplicados":[]}}]},
+      {"vinculo_id":"v2","protocolo":{"id":"p2","nome":"Parado","ativo":false},"inicio":"2026-12-05","vigente":false,"encerrado_em":null,"etapas":[]},
+      {"vinculo_id":"v3","protocolo":{"id":"p3","nome":"Velho","ativo":true},"encerrado_em":"2026-12-20T13:00:00+00:00","etapas":[]}]}"""
+
     @Test
-    fun leVariosProtocolosEVariosProdutos() {
-        val json = JsonParser.parseString("""{"items":[
-          {"id":"v1","protocolo_id":"p1","protocolo_nome":"Entrada","inicio":"2026-12-01","encerrado_em":null,"etapas":[
-            {"etapa_id":"e1","nome":"Chegada","ordem":1,"gatilho":"entrada","estado":"incompleta","faltam":["b"],"prevista":"2026-12-01","limite":null,
-             "itens":[{"item_id":"a","item_nome":"Vacina","dose":"2.5","unidade_aplicacao":"ml"},{"item_id":"b","item_nome":"Vermífugo","dose":5}]}]},
-          {"id":"v2","protocolo_nome":"Brucelose","etapas":[]},
-          {"id":"v3","protocolo_nome":"Velho","encerrado_em":"2026-12-02T10:00:00Z","etapas":[]}]}""").paraProtocolosDoAnimal()
-        assertEquals(listOf("Entrada", "Brucelose"), json.map { it.nome })
-        val e = json[0].etapas.single()
-        assertEquals(2.5, e.itens[0].dose!!, 0.0)
-        assertEquals(listOf("b"), e.paraAplicar.map { it.itemId })
-        assertNull(e.limite)
-        assertTrue(e.podeAplicar)
+    fun leOsProtocolosDoAnimal() {
+        val lista = JsonParser.parseString(doAnimal).paraProtocolosDoAnimal()
+        assertEquals(listOf("v1", "v2"), lista.map { it.id })
+        assertEquals("p1", lista[0].protocoloId)
+        assertEquals(listOf(true, false), lista.map { it.vigente })
+        val (entrada, brucelose, antiga) = lista[0].etapas
+        assertEquals(SituacaoEtapa.INCOMPLETA, entrada.situacao)
+        assertEquals(listOf("b"), entrada.paraAplicar.map { it.itemId })
+        assertEquals(DoseDada("Ivomec", 5.0, "ml", "2026-12-05"), entrada.aplicados.single())
+        assertEquals("João Peão", entrada.registradaPor)
+        assertTrue(brucelose.porIdade)
+        assertEquals(3 to 8, brucelose.idadeMinMeses to brucelose.idadeMaxMeses)
+        assertEquals("Já tomou", antiga.justificativa)
+        assertFalse(antiga.podeAplicar || antiga.podeAdiar || antiga.podePular)
     }
 
     @Test
-    fun juntaPorEtapaComAtrasadasNaFrente() {
-        val lista = JsonParser.parseString("""[
-          {"animal_id":"1","brinco":"10","vinculo_id":"v1","protocolo_nome":"Entrada","etapa_id":"x","etapa_nome":"Chegada","estado":"pendente"},
-          {"animal_id":"2","brinco":"11","vinculo_id":"v2","protocolo_nome":"Entrada","etapa_id":"x","etapa_nome":"Chegada","estado":"pendente"},
-          {"animal_id":"3","brinco":"12","vinculo_id":"v3","protocolo_nome":"Entrada","etapa_id":"y","etapa_nome":"Reforço","estado":"atrasada"},
-          {"animal_id":"4","brinco":"13","vinculo_id":"v4","protocolo_nome":"Entrada","etapa_id":"y","etapa_nome":"Reforço","estado":"fora_da_janela"}]""").paraPendencias()
+    fun feitaEmParteNaoAdiaSoPulaOQueFalta() {
+        val e = JsonParser.parseString(doAnimal).paraProtocolosDoAnimal()[0].etapas[0]
+        assertTrue(e.podeAplicar && e.podePular)
+        assertFalse(e.podeAdiar)
+    }
+
+    @Test
+    fun oQueCadaSituacaoAceita() {
+        fun pode(s: SituacaoEtapa) = etapa(s).let { Triple(it.podeAplicar, it.podeAdiar, it.podePular) }
+        assertEquals(Triple(true, true, true), pode(SituacaoEtapa.ATRASADA))
+        assertEquals(Triple(true, true, true), pode(SituacaoEtapa.REQUER_DECISAO))
+        assertEquals(Triple(true, false, false), pode(SituacaoEtapa.DISPONIVEL))
+        // passou da idade: nunca aplicar, e marcar outro dia só empurra
+        assertEquals(Triple(false, false, true), pode(SituacaoEtapa.FORA_DA_JANELA))
+        assertEquals(Triple(false, false, true), pode(SituacaoEtapa.SEM_DATA))
+        // pulou sem querer: marcar outro dia desfaz
+        assertEquals(Triple(false, true, false), pode(SituacaoEtapa.DISPENSADA))
+        for (s in listOf(SituacaoEtapa.REALIZADA, SituacaoEtapa.NAO_SE_APLICA, SituacaoEtapa.AGUARDANDO_ETAPA, SituacaoEtapa.DESCONHECIDA))
+            assertEquals(s.name, Triple(false, false, false), pode(s))
+    }
+
+    @Test
+    fun recusaAIdadePelaDataDaDose() {
+        val b19 = JsonParser.parseString(doAnimal).paraProtocolosDoAnimal()[0].etapas[1]
+        val nasceu = LocalDate.of(2026, 6, 10)
+        assertNotNull(b19.recusa(nasceu, LocalDate.of(2026, 9, 9)))
+        assertNull(b19.recusa(nasceu, LocalDate.of(2026, 9, 10)))
+        assertNull(b19.recusa(nasceu, LocalDate.of(2027, 2, 10)))
+        assertNotNull(b19.recusa(nasceu, LocalDate.of(2027, 2, 11)))
+        assertNotNull(b19.recusa(null, LocalDate.of(2026, 12, 30)))
+        assertNull(etapa(SituacaoEtapa.PENDENTE).recusa(null, LocalDate.of(2026, 12, 30)))
+    }
+
+    @Test
+    fun mandaOQueABaseEspera() {
+        val g = Gson()
+        assertEquals("""{"animal_ids":["a1"]}""", g.toJson(VincularProtocoloRequest(listOf("a1"))))
+        assertEquals("""{"data":"2026-12-28","itens":[{"item_id":"b","dose":2.5}]}""", g.toJson(AcaoEtapa.Realizar("2026-12-28", listOf(DoseAplicada("b", 2.5)))))
+        assertEquals("""{"data":"2027-01-05"}""", g.toJson(AcaoEtapa.Adiar("2027-01-05", null)))
+        assertEquals("""{"data":"2026-12-28","justificativa":"Em falta","faltam":["b"]}""", g.toJson(AcaoEtapa.Pular("2026-12-28", "Em falta", listOf("b"))))
+        // sem "faltam" = a etapa inteira; mandar vazio seria recusado
+        assertFalse("faltam" in g.toJson(AcaoEtapa.Pular("2026-12-28", "Em falta", null)))
+    }
+
+    @Test
+    fun avisaSoOQueATelaNaoMostra() {
+        val r = JsonParser.parseString("""{"avisos":[{"code":"etapa_incompleta","msg":"a"},{"code":"estoque_negativo","msg":"Reponha"},{"code":"fora_do_prazo","msg":"b"}]}""")
+        assertEquals(listOf("Reponha"), r.avisosDoProtocolo())
+        assertEquals(emptyList<String>(), JsonParser.parseString("{}").avisosDoProtocolo())
+    }
+
+    private fun pendencia(animal: Int, etapa: String, nome: String, estado: String) =
+        """{"vinculo_id":"v$animal","animal":{"id":"$animal","brinco":"1$animal"},"protocolo":{"id":"p","nome":"Entrada"},
+            "etapa":{"etapa_id":"$etapa","nome":"$nome","ordem":1,"gatilho":"entrada","idade_max_meses":null},
+            "grupo":"aplicar","estado":"$estado","prevista":"2026-12-26","limite":"2026-12-29","aviso":null,"faltam":[],
+            "itens":[{"item_id":"a","item_nome":"Vacina Y","dose":2.0,"unidade_aplicacao":"ml"}]}"""
+
+    @Test
+    fun repetidoEntreDuasPaginasFicaSoOMaisNovo() {
+        val p1 = JsonParser.parseString("""{"items":[${pendencia(1, "x", "Chegada", "atrasada")},${pendencia(1, "y", "Reforço", "pendente")}]}""")
+        val p2 = JsonParser.parseString("""{"items":[${pendencia(1, "x", "Chegada", "incompleta")},${pendencia(2, "x", "Chegada", "pendente")}]}""")
+        val lista = listOf(p1, p2).juntarPaginas().paraPendencias()
+        assertEquals(listOf("v1x", "v1y", "v2x"), lista.map { it.vinculoId + it.etapa.id })
+        assertEquals(SituacaoEtapa.INCOMPLETA, lista[0].etapa.situacao)
+    }
+
+    @Test
+    fun juntaAsPaginasEAgrupaPorEtapaComAtrasadasNaFrente() {
+        val p1 = JsonParser.parseString("""{"items":[${pendencia(1, "x", "Chegada", "pendente")},${pendencia(2, "x", "Chegada", "pendente")}],"proximo_cursor":"abc"}""")
+        val p2 = JsonParser.parseString("""{"items":[${pendencia(3, "y", "Reforço", "atrasada")},${pendencia(4, "y", "Reforço", "fora_da_janela")}],"proximo_cursor":null}""")
+        assertEquals("abc", p1.proximoCursor())
+        assertNull(p2.proximoCursor())
+        val lista = listOf(p1, p2).juntarPaginas().paraPendencias()
+        assertEquals(4, lista.size)
+        assertEquals("2026-12-29", lista[0].etapa.limite)
+        assertEquals("Vacina Y", lista[0].etapa.itens.single().nome)
         val aplicar = lista.porEtapa(GrupoEtapa.APLICAR)
         assertEquals(listOf("Reforço", "Chegada"), aplicar.map { it.etapa })
         assertEquals(listOf(1, 2), aplicar.map { it.pendencias.size })

@@ -54,12 +54,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.alura.gestbov.api.AcaoEtapa
 import br.com.alura.gestbov.api.DoseAplicada
+import br.com.alura.gestbov.api.DoseDada
 import br.com.alura.gestbov.api.EtapaDoProtocolo
-import br.com.alura.gestbov.api.ExecucaoRequest
 import br.com.alura.gestbov.api.GrupoEtapa
 import br.com.alura.gestbov.api.GrupoPendencia
 import br.com.alura.gestbov.api.ItemDaEtapa
+import br.com.alura.gestbov.api.MAX_DIAS_ADIAR
 import br.com.alura.gestbov.api.PendenciaDaFazenda
 import br.com.alura.gestbov.api.ProtocoloDoAnimal
 import br.com.alura.gestbov.api.ProtocoloRemoto
@@ -120,13 +122,13 @@ private fun List<PendenciaDaFazenda>.frase(): String? {
 class ProtocolosNaFicha(
     val estado: EstadoProtocolosAnimal,
     val nascimento: LocalDate?,
-    /** false = peão: aplica, mas não dispensa, não marca data e não muda o protocolo. */
-    val podeDecidir: Boolean,
+    /** false = peão: aplica, adia e pula, mas não põe nem tira do protocolo. */
+    val podeVincular: Boolean,
     val onRecarregar: () -> Unit,
     val onListar: ((Result<List<ProtocoloRemoto>>) -> Unit) -> Unit,
     val onVincular: (protocoloId: String, (String?) -> Unit) -> Unit,
     val onEncerrar: (vinculoId: String, motivo: String, (String?) -> Unit) -> Unit,
-    val onRegistrar: (vinculoId: String, ExecucaoRequest, chave: String, (String?) -> Unit) -> Unit,
+    val onRegistrar: (vinculoId: String, etapaId: String, AcaoEtapa, chave: String, (String?) -> Unit) -> Unit,
     val novaChave: () -> String
 )
 
@@ -134,20 +136,23 @@ class ProtocolosNaFicha(
 @Composable
 fun protocolosNaFicha(viewModel: GestBovViewModel, animal: Animal, cargo: String?): ProtocolosNaFicha? {
     val protocolos = viewModel.protocolosSanitarios
-    val fazenda by protocolos.fazenda.collectAsStateWithLifecycle()
     val doAnimal by protocolos.doAnimal.collectAsStateWithLifecycle()
-    LaunchedEffect(animal.id, animal.remotoId, fazenda.disponivel) { protocolos.carregar(animal) }
+    LaunchedEffect(animal.id, animal.remotoId) { protocolos.carregar(animal) }
+    val estado = doAnimal.takeIf { it.animalId == animal.id } ?: return null
+    val podeVincular = perfilTelas(cargo) != PerfilTelas.CAMPO
     // o que só existe no celular ainda não tem vínculo na base
-    if (!fazenda.disponivel || animal.remotoId == null) return null
+    if (estado.semFuncao || animal.remotoId == null) return null
+    // para o peão, animal sem protocolo não precisa de cartão
+    if (!podeVincular && estado.protocolos.isNullOrEmpty() && estado.erro == null) return null
     return ProtocolosNaFicha(
-        estado = doAnimal.takeIf { it.animalId == animal.id } ?: EstadoProtocolosAnimal(animal.id, carregando = true),
+        estado = estado,
         nascimento = animal.nasceuEm(),
-        podeDecidir = perfilTelas(cargo) != PerfilTelas.CAMPO,
+        podeVincular = podeVincular,
         onRecarregar = { protocolos.carregar(animal) },
         onListar = protocolos::listar,
         onVincular = { id, r -> protocolos.vincular(animal, id, r) },
         onEncerrar = { vinculo, motivo, r -> protocolos.encerrar(animal, vinculo, motivo, r) },
-        onRegistrar = { vinculo, execucao, chave, r -> protocolos.registrar(animal, vinculo, execucao, chave, r) },
+        onRegistrar = { vinculo, etapa, acao, chave, r -> protocolos.registrar(animal, vinculo, etapa, acao, chave, r) },
         novaChave = protocolos::novaChave
     )
 }
@@ -161,7 +166,12 @@ fun CardProtocolos(p: ProtocolosNaFicha, modifier: Modifier = Modifier) {
     var encerrando by remember { mutableStateOf<ProtocoloDoAnimal?>(null) }
     val lista = p.estado.protocolos
 
-    Card(
+    // sem protocolo (ou antes de saber): só o botão, para o cartão vazio não empurrar os dados do animal
+    if (lista.isNullOrEmpty() && p.estado.erro == null && p.estado.avisos.isEmpty()) {
+        if (p.podeVincular) TextButton(
+            onClick = { vinculando = true }, enabled = lista != null, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text("Pôr em um protocolo", color = if (lista != null) AccentText else TextSecondary) }
+    } else Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Surface),
@@ -186,20 +196,21 @@ fun CardProtocolos(p: ProtocolosNaFicha, modifier: Modifier = Modifier) {
                 val quando = p.estado.vistoEm?.toDataTexto()
                 Menor(if (quando != null) "$erro Mostrando o que foi visto em $quando." else erro, WarningText)
             }
+            p.estado.avisos.forEach { Menor(it, WarningText) }
             when {
                 lista == null -> if (p.estado.erro == null) Menor("Carregando…")
                 lista.isEmpty() -> Menor("Este animal não está em nenhum protocolo.")
                 else -> lista.forEachIndexed { i, protocolo ->
                     if (i > 0) HorizontalDivider(color = Border)
                     ProtocoloDaFicha(
-                        protocolo, protocolo.etapas.map { it.em(hoje, p.nascimento) }, p.podeDecidir,
+                        protocolo, protocolo.etapas.map { it.em(hoje, p.nascimento) }, p.podeVincular,
                         onAplicar = { aplicando = protocolo.id to it },
                         onDecidir = { decidindo = protocolo.id to it },
                         onEncerrar = { encerrando = protocolo }
                     )
                 }
             }
-            if (p.podeDecidir && lista != null) {
+            if (p.podeVincular && lista != null) {
                 OutlinedButton(onClick = { vinculando = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Pôr em um protocolo", color = AccentText)
                 }
@@ -213,11 +224,17 @@ fun CardProtocolos(p: ProtocolosNaFicha, modifier: Modifier = Modifier) {
     )
     aplicando?.let { (vinculo, etapa) ->
         val chave = remember(vinculo, etapa.id) { p.novaChave() }
-        AplicarEtapaDialog(etapa, onRegistrar = { e, r -> p.onRegistrar(vinculo, e, chave, r) }, onFechar = { aplicando = null })
+        AplicarEtapaDialog(
+            etapa, p.nascimento,
+            onRegistrar = { acao, r -> p.onRegistrar(vinculo, etapa.id, acao, chave, r) }, onFechar = { aplicando = null }
+        )
     }
     decidindo?.let { (vinculo, etapa) ->
         val chave = remember(vinculo, etapa.id) { p.novaChave() }
-        DecidirEtapaDialog(etapa, onRegistrar = { e, r -> p.onRegistrar(vinculo, e, chave, r) }, onFechar = { decidindo = null })
+        DecidirEtapaDialog(
+            etapa, p.nascimento,
+            onRegistrar = { acao, r -> p.onRegistrar(vinculo, etapa.id, acao, chave, r) }, onFechar = { decidindo = null }
+        )
     }
     encerrando?.let { protocolo ->
         var motivo by rememberSaveable(protocolo.id) { mutableStateOf("") }
@@ -238,7 +255,7 @@ fun CardProtocolos(p: ProtocolosNaFicha, modifier: Modifier = Modifier) {
 private fun ProtocoloDaFicha(
     protocolo: ProtocoloDoAnimal,
     etapas: List<EtapaDoProtocolo>,
-    podeDecidir: Boolean,
+    podeVincular: Boolean,
     onAplicar: (EtapaDoProtocolo) -> Unit,
     onDecidir: (EtapaDoProtocolo) -> Unit,
     onEncerrar: () -> Unit
@@ -258,16 +275,21 @@ private fun ProtocoloDaFicha(
             Text(protocolo.nome, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
             protocolo.inicio?.let { Menor("Desde ${it.dataCarenciaBr()}") }
         }
-        if (exibidas.isEmpty()) Menor("Nada para fazer agora.", SuccessText)
+        if (!protocolo.vigente) Menor("Desativado no site: não pede mais nada.")
+        else if (exibidas.isEmpty()) Menor("Nada para fazer agora.", SuccessText)
         exibidas.forEach { etapa ->
-            // etapa que ainda vem: as outras opções só no "Ver todas", para não encher a ficha
-            LinhaEtapa(etapa, podeDecidir && (verTodas || etapa in acao), onAplicar = { onAplicar(etapa) }, onDecidir = { onDecidir(etapa) })
+            // etapa que ainda vem: os botões só no "Ver todas", para não encher a ficha
+            LinhaEtapa(
+                etapa,
+                botoes = protocolo.vigente && (verTodas || etapa in acao || etapa.situacao == SituacaoEtapa.DISPONIVEL),
+                onAplicar = { onAplicar(etapa) }, onDecidir = { onDecidir(etapa) }
+            )
         }
         LinhaQuebravel {
             if (verTodas || etapas.size > exibidas.size) TextButton(onClick = { verTodas = !verTodas }) {
                 Text(if (verTodas) "Ver menos" else "Ver todas (${etapas.size})", color = AccentText)
             }
-            if (podeDecidir && verTodas) TextButton(onClick = onEncerrar) {
+            if (podeVincular && (verTodas || !protocolo.vigente)) TextButton(onClick = onEncerrar) {
                 Text("Tirar do protocolo", color = TextSecondary)
             }
         }
@@ -292,6 +314,8 @@ private fun EtapaDoProtocolo.texto(): String {
         SituacaoEtapa.INCOMPLETA -> "Faltou: " + itens.filter { it.falta }.joinToString(", ") { it.nome }
         SituacaoEtapa.PREVISTA, SituacaoEtapa.PROGRAMADA -> situacao.rotulo + (dia?.let { " para $it" } ?: "")
         SituacaoEtapa.SUSPENSA -> "Suspensa" + (dia?.let { " até $it" } ?: "")
+        SituacaoEtapa.REALIZADA, SituacaoEtapa.DISPENSADA -> situacao.rotulo +
+                registradaEm?.let { " em ${it.dataCarenciaBr()}" }.orEmpty() + registradaPor?.let { " por $it" }.orEmpty()
         else -> situacao.rotulo
     }
 }
@@ -300,22 +324,34 @@ private fun List<ItemDaEtapa>.texto(): String = joinToString(" · ") { i ->
     listOfNotNull(i.nome, i.dose?.let { "${it.doseTexto()} ${i.unidade.orEmpty()}".trim() }).joinToString(" ")
 }
 
+/** "Ivomec 5 ml em 05/12/2026" */
+private fun List<DoseDada>.dadas(): String = joinToString(" · ") { d ->
+    listOfNotNull(d.nome, d.dose?.doseTexto(), d.unidade, d.data?.let { "em ${it.dataCarenciaBr()}" }).joinToString(" ")
+}
+
 @Composable
-private fun LinhaEtapa(etapa: EtapaDoProtocolo, podeDecidir: Boolean, onAplicar: () -> Unit, onDecidir: () -> Unit) {
-    val emAberto = etapa.situacao.grupo != GrupoEtapa.RESOLVIDA &&
-            etapa.situacao != SituacaoEtapa.NAO_SE_APLICA && etapa.situacao != SituacaoEtapa.ANTERIOR_AO_VINCULO
+private fun LinhaEtapa(etapa: EtapaDoProtocolo, botoes: Boolean, onAplicar: () -> Unit, onDecidir: () -> Unit) {
+    val decidir = when {
+        etapa.podeAdiar && etapa.podePular -> "Adiar ou pular"
+        etapa.podeAdiar -> "Marcar outro dia"
+        etapa.podePular -> if (etapa.faltam.isEmpty()) "Pular" else "Pular o que falta"
+        else -> null
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(etapa.nome, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TextPrimary)
         Text(etapa.texto(), style = MaterialTheme.typography.bodyMedium, color = etapa.cor())
-        if (etapa.itens.isNotEmpty()) Menor(etapa.itens.texto())
+        // feita em parte: o que já tomou, para ninguém repetir a dose
+        if (etapa.faltam.isNotEmpty() && etapa.aplicados.isNotEmpty()) Menor("Já tomou: ${etapa.aplicados.dadas()}")
+        else if (etapa.itens.isNotEmpty()) Menor(etapa.itens.texto())
+        etapa.justificativa?.let { Menor("Motivo: $it") }
         etapa.aviso?.takeIf { etapa.situacao.grupo == GrupoEtapa.DECIDIR || etapa.situacao == SituacaoEtapa.PROGRAMADA }
             ?.let { Menor(it, etapa.cor()) }
-        if (etapa.podeAplicar || (podeDecidir && emAberto)) LinhaQuebravel {
+        if (botoes && (etapa.podeAplicar || decidir != null)) LinhaQuebravel {
             if (etapa.podeAplicar) OutlinedButton(onClick = onAplicar, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Aplicar", color = AccentText)
             }
-            if (podeDecidir && emAberto) TextButton(onClick = onDecidir, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (etapa.situacao.grupo == GrupoEtapa.DECIDIR) "Decidir" else "Outra opção", color = AccentText)
+            if (decidir != null) TextButton(onClick = onDecidir, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(decidir, color = AccentText)
             }
         }
     }
@@ -375,7 +411,8 @@ private fun DialogoDeEnvio(
 @Composable
 private fun AplicarEtapaDialog(
     etapa: EtapaDoProtocolo,
-    onRegistrar: (ExecucaoRequest, (String?) -> Unit) -> Unit,
+    nascimento: LocalDate?,
+    onRegistrar: (AcaoEtapa, (String?) -> Unit) -> Unit,
     onFechar: () -> Unit
 ) {
     val itens = etapa.paraAplicar
@@ -384,22 +421,27 @@ private fun AplicarEtapaDialog(
     var data by rememberSaveable(etapa.id) { mutableStateOf(System.currentTimeMillis().toDataTexto()) }
     val dataMs = data.toDataOrNull()
     val dataRuim = dataMs == null || dataMs > System.currentTimeMillis()
+    // sexo e idade a base recusa: tem de aparecer antes da agulha
+    val recusa = if (dataRuim) null else dataMs?.let { etapa.recusa(nascimento, LocalDate.parse(it.paraDataApi())) }
     val aplicadas = itens.indices.filter { marcados[it] }.map { it to doses[it].toDoseOrNull() }
 
     DialogoDeEnvio(
         titulo = "Aplicar ${etapa.nome}",
         botao = "Já apliquei",
-        podeEnviar = aplicadas.isNotEmpty() && aplicadas.all { it.second != null } && !dataRuim,
+        podeEnviar = aplicadas.isNotEmpty() && aplicadas.all { it.second != null } && !dataRuim && recusa == null,
         onEnviar = { r ->
             if (dataMs != null) onRegistrar(
-                ExecucaoRequest(
-                    etapa.id, "realizada", dataMs.paraDataApi(),
+                AcaoEtapa.Realizar(
+                    dataMs.paraDataApi(),
                     itens = aplicadas.mapNotNull { (i, dose) -> dose?.let { DoseAplicada(itens[i].itemId, it) } }
                 ), r
             )
         },
         onFechar = onFechar
     ) {
+        if (etapa.faltam.isNotEmpty() && etapa.aplicados.isNotEmpty()) {
+            Menor("Já tomou: ${etapa.aplicados.dadas()}. Aqui é só o que faltou.", WarningText)
+        }
         itens.forEachIndexed { i, item ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (itens.size > 1) Checkbox(checked = marcados[i], onCheckedChange = { marcados[i] = it })
@@ -414,69 +456,71 @@ private fun AplicarEtapaDialog(
         }
         if (marcados.any { !it }) Menor("O que ficou desmarcado continua faltando nesta etapa.", WarningText)
         CampoData(
-            valor = data, onChange = { data = it }, rotulo = "Data", isError = dataRuim,
-            ajuda = if (dataRuim) "Use dd/mm/aaaa, até hoje." else null
+            valor = data, onChange = { data = it }, rotulo = "Data", isError = dataRuim || recusa != null,
+            ajuda = if (dataRuim) "Use dd/mm/aaaa, até hoje." else recusa
         )
     }
 }
 
-private enum class Decisao(val rotulo: String, val situacao: String) {
-    FORA("Já foi feita", "externa"), MARCAR("Marcar outro dia", "programada"), DISPENSAR("Dispensar", "dispensada")
-}
+private enum class Decisao(val rotulo: String) { ADIAR("Marcar outro dia"), PULAR("Pular") }
 
 @Composable
 private fun DecidirEtapaDialog(
     etapa: EtapaDoProtocolo,
-    onRegistrar: (ExecucaoRequest, (String?) -> Unit) -> Unit,
+    nascimento: LocalDate?,
+    onRegistrar: (AcaoEtapa, (String?) -> Unit) -> Unit,
     onFechar: () -> Unit
 ) {
-    // passou da idade: marcar outro dia não resolve, só empurra
-    val opcoes = Decisao.entries.filter { it != Decisao.MARCAR || etapa.situacao != SituacaoEtapa.FORA_DA_JANELA }
-    var decisao by rememberSaveable(etapa.id) { mutableStateOf<Decisao?>(null) }
+    val opcoes = listOfNotNull(Decisao.ADIAR.takeIf { etapa.podeAdiar }, Decisao.PULAR.takeIf { etapa.podePular })
+    var decisao by rememberSaveable(etapa.id) { mutableStateOf(opcoes.singleOrNull()) }
     var data by rememberSaveable(etapa.id) { mutableStateOf("") }
     var motivo by rememberSaveable(etapa.id) { mutableStateOf("") }
-    val dataMs = data.toDataOrNull()
-    val hoje = System.currentTimeMillis().paraDataApi()
-    val dia = dataMs?.paraDataApi()
-    val dataOk = when (decisao) {
-        Decisao.FORA -> dia != null && dia <= hoje
-        Decisao.MARCAR -> dia != null && dia >= hoje
-        else -> true
+    val hoje = remember { LocalDate.parse(System.currentTimeMillis().paraDataApi()) }
+    val dia = data.toDataOrNull()?.let { LocalDate.parse(it.paraDataApi()) }
+    val erroData = when {
+        data.isBlank() -> null
+        dia == null || dia < hoje -> "Use dd/mm/aaaa, de hoje em diante."
+        dia > hoje.plusDays(MAX_DIAS_ADIAR) -> "No máximo daqui a um ano."
+        // sem nascimento a base aceita marcar; a etapa continua pedindo a data
+        nascimento != null -> etapa.recusa(nascimento, dia)
+        else -> null
     }
     DialogoDeEnvio(
         titulo = etapa.nome,
-        botao = "Salvar",
-        podeEnviar = decisao != null && dataOk && (decisao != Decisao.DISPENSAR || motivo.isNotBlank()),
+        botao = if (decisao == Decisao.PULAR) "Pular" else "Salvar",
+        podeEnviar = when (decisao) {
+            Decisao.ADIAR -> dia != null && erroData == null
+            Decisao.PULAR -> motivo.isNotBlank()
+            null -> false
+        },
         onEnviar = { r ->
-            decisao?.let { d ->
-                onRegistrar(
-                    ExecucaoRequest(
-                        etapa.id, d.situacao, if (d == Decisao.DISPENSAR) hoje else dia ?: hoje,
-                        justificativa = motivo.trim().ifEmpty { null }
+            when (decisao) {
+                Decisao.ADIAR -> dia?.let { onRegistrar(AcaoEtapa.Adiar(it.toString(), motivo.trim().ifEmpty { null }), r) }
+                Decisao.PULAR -> onRegistrar(
+                    AcaoEtapa.Pular(
+                        hoje.toString(), motivo.trim(),
+                        faltam = etapa.faltam.map { it.itemId }.ifEmpty { null }
                     ), r
                 )
+                null -> Unit
             }
         },
         onFechar = onFechar
     ) {
         etapa.aviso?.let { Menor(it, etapa.cor()) }
-        LinhaQuebravel {
-            opcoes.forEach { d -> ChipOpcao(d.rotulo, selecionado = decisao == d, onClick = { decisao = d; data = "" }) }
+        if (opcoes.size > 1) LinhaQuebravel {
+            opcoes.forEach { d -> ChipOpcao(d.rotulo, selecionado = decisao == d, onClick = { decisao = d }) }
         }
-        when (decisao) {
-            Decisao.FORA -> Menor("Aplicada fora do app. Não mexe no estoque.")
-            Decisao.DISPENSAR -> Menor("Não vai ser feita neste animal.")
-            else -> Unit
-        }
-        if (decisao == Decisao.FORA || decisao == Decisao.MARCAR) CampoData(
-            valor = data, onChange = { data = it },
-            rotulo = if (decisao == Decisao.FORA) "Feita em *" else "Fazer em *",
-            isError = data.isNotBlank() && !dataOk,
-            ajuda = if (data.isBlank() || dataOk) null else if (decisao == Decisao.FORA) "Use dd/mm/aaaa, até hoje." else "Use dd/mm/aaaa, de hoje em diante."
+        if (decisao == Decisao.PULAR) Menor(
+            if (etapa.faltam.isEmpty()) "Não vai ser feita neste animal."
+            else "Não vai tomar: ${etapa.faltam.joinToString(", ") { it.nome }}. O que já foi dado continua valendo."
+        )
+        if (decisao == Decisao.ADIAR) CampoData(
+            valor = data, onChange = { data = it }, rotulo = "Fazer em *", isError = erroData != null, ajuda = erroData
         )
         if (decisao != null) CampoRotulado(
             valor = motivo, onChange = { motivo = it },
-            rotulo = if (decisao == Decisao.DISPENSAR) "Motivo *" else "Observação"
+            rotulo = if (decisao == Decisao.PULAR) "Motivo *" else "Observação"
         )
     }
 }

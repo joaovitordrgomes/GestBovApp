@@ -216,35 +216,54 @@ interface GestBovApi {
     ): Response<JsonElement>
 
     // -------------------------------------------------- protocolos do animal
-    // Rotas PROPOSTAS: a base já calcula as pendências, mas ainda não as publica. O formato é lido
-    // em ProtocoloAnimal.kt; quando saírem, é lá e aqui que se acerta.
+    // docs/protocolos-doses.md do backend. O formato é lido em ProtocoloAnimal.kt.
 
-    /** O que os protocolos pedem na fazenda toda. Sem esta rota, o app esconde a função. */
-    @GET("protocolos/pendencias")
-    suspend fun pendenciasDaFazenda(): JsonElement
+    /** O que os protocolos pedem na fazenda toda, em páginas. */
+    @GET("pendencias")
+    suspend fun pendenciasDaFazenda(
+        @Query("dias_a_frente") diasAFrente: Int,
+        @Query("limite") limite: Int,
+        @Query("cursor") cursor: String?
+    ): JsonElement
 
+    /** Plural: só lê. O singular (animais/{id}/protocolo) aplica e dá baixa no estoque. */
     @GET("animais/{animal_id}/protocolos")
     suspend fun protocolosDoAnimal(@Path("animal_id") animalId: String): JsonElement
 
-    @POST("animais/{animal_id}/protocolos")
+    @POST("protocolos/{protocolo_id}/vinculos")
     suspend fun vincularProtocolo(
-        @Path("animal_id") animalId: String,
+        @Path("protocolo_id") protocoloId: String,
         @Body body: VincularProtocoloRequest
     ): Response<JsonElement>
 
-    @POST("animais/{animal_id}/protocolos/{vinculo_id}/encerrar")
+    @POST("vinculos/{vinculo_id}/encerrar")
     suspend fun encerrarProtocolo(
-        @Path("animal_id") animalId: String,
         @Path("vinculo_id") vinculoId: String,
         @Body body: EncerrarProtocoloRequest
     ): Response<JsonElement>
 
-    /** Etapa aplicada (baixa o estoque) ou decidida. */
-    @POST("animais/{animal_id}/protocolos/{vinculo_id}/execucoes")
-    suspend fun registrarExecucao(
-        @Path("animal_id") animalId: String,
+    /** Etapa aplicada: baixa o estoque e conta a carência. */
+    @POST("vinculos/{vinculo_id}/etapas/{etapa_id}/realizar")
+    suspend fun realizarEtapa(
         @Path("vinculo_id") vinculoId: String,
-        @Body body: ExecucaoRequest,
+        @Path("etapa_id") etapaId: String,
+        @Body body: AcaoEtapa.Realizar,
+        @Header("Idempotency-Key") chave: String
+    ): Response<JsonElement>
+
+    @POST("vinculos/{vinculo_id}/etapas/{etapa_id}/adiar")
+    suspend fun adiarEtapa(
+        @Path("vinculo_id") vinculoId: String,
+        @Path("etapa_id") etapaId: String,
+        @Body body: AcaoEtapa.Adiar,
+        @Header("Idempotency-Key") chave: String
+    ): Response<JsonElement>
+
+    @POST("vinculos/{vinculo_id}/etapas/{etapa_id}/pular")
+    suspend fun pularEtapa(
+        @Path("vinculo_id") vinculoId: String,
+        @Path("etapa_id") etapaId: String,
+        @Body body: AcaoEtapa.Pular,
         @Header("Idempotency-Key") chave: String
     ): Response<JsonElement>
 

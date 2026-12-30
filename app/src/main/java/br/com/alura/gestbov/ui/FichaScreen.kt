@@ -899,6 +899,8 @@ private fun AplicarMedicamentoSheet(
     // Abre com o último produto aplicado e a dose dele (o peão só confere); data = hoje.
     LaunchedEffect(itens) {
         val lista = itens
+        // o estoque da base chegou depois do guardado: atualiza o saldo do produto escolhido
+        item?.let { escolhido -> lista?.firstOrNull { it.id == escolhido.id }?.let { item = it } }
         if (item == null && !lista.isNullOrEmpty()) {
             lista.firstOrNull { it.id == UltimosUsados.produtoId }?.let { ultimo ->
                 item = ultimo

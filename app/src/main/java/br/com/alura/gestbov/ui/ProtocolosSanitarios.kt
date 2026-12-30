@@ -2,19 +2,22 @@ package br.com.alura.gestbov.ui
 
 import android.content.Context
 import android.util.Log
+import br.com.alura.gestbov.api.AcaoEtapa
 import br.com.alura.gestbov.api.EncerrarProtocoloRequest
-import br.com.alura.gestbov.api.ExecucaoRequest
 import br.com.alura.gestbov.api.GestBovApi
 import br.com.alura.gestbov.api.PendenciaDaFazenda
 import br.com.alura.gestbov.api.ProtocoloDoAnimal
 import br.com.alura.gestbov.api.ProtocoloRemoto
 import br.com.alura.gestbov.api.VincularProtocoloRequest
+import br.com.alura.gestbov.api.avisosDoProtocolo
+import br.com.alura.gestbov.api.codigoDaBase
 import br.com.alura.gestbov.api.detalheOriginal
 import br.com.alura.gestbov.api.garantirSucesso
-import br.com.alura.gestbov.api.paraDataApi
+import br.com.alura.gestbov.api.juntarPaginas
 import br.com.alura.gestbov.api.paraPendencias
 import br.com.alura.gestbov.api.paraProtocolos
 import br.com.alura.gestbov.api.paraProtocolosDoAnimal
+import br.com.alura.gestbov.api.proximoCursor
 import br.com.alura.gestbov.data.Animal
 import com.google.gson.Gson
 import com.google.gson.JsonElement
@@ -32,7 +35,7 @@ import retrofit2.Response
 import java.io.File
 import java.util.UUID
 
-/** As pendências da fazenda. [disponivel] = false: a base ainda não tem a função e nada aparece. */
+/** As pendências da fazenda. [disponivel] = false: a base ainda não tem a lista e ela não aparece. */
 data class EstadoPendencias(
     val fazendaId: String? = null,
     val disponivel: Boolean = false,
@@ -50,13 +53,16 @@ data class EstadoProtocolosAnimal(
     val protocolos: List<ProtocoloDoAnimal>? = null,
     val carregando: Boolean = false,
     val erro: String? = null,
-    val vistoEm: Long? = null
+    val vistoEm: Long? = null,
+    /** A base ainda não tem esta rota: o cartão some da ficha. */
+    val semFuncao: Boolean = false,
+    /** Recados da base sobre o último registro (estoque negativo, etapa sem alerta...). */
+    val avisos: List<String> = emptyList()
 )
 
 /**
  * Protocolos sanitários do lado do app. O que veio da base fica guardado no celular, para
- * consultar no curral sem internet. Registrar ainda precisa de internet: a fila entra quando as
- * rotas existirem e o formato estiver fechado.
+ * consultar no curral sem internet. Registrar ainda precisa de internet: não há fila aqui.
  */
 class ProtocolosSanitarios(
     contexto: Context,
@@ -121,7 +127,7 @@ class ProtocolosSanitarios(
             }
             _fazenda.value = _fazenda.value.copy(carregando = true, erro = null)
             try {
-                val json = api.pendenciasDaFazenda()
+                val json = buscarPendencias()
                 if (fazendaAtual() != fazendaId) return@launch
                 val visto = System.currentTimeMillis()
                 _fazenda.value = EstadoPendencias(fazendaId, true, json.paraPendencias(), vistoEm = visto)
@@ -129,10 +135,9 @@ class ProtocolosSanitarios(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                // 422: a base de hoje lê "pendencias" como se fosse o id de um protocolo
-                if (e.code() in listOf(404, 405, 422)) {
+                if (e.rotaNaoExiste()) {
                     _fazenda.value = EstadoPendencias(fazendaId)
-                    withContext(Dispatchers.IO) { pasta(fazendaId).deleteRecursively() }
+                    withContext(Dispatchers.IO) { arquivoFazenda(fazendaId).delete() }
                 } else {
                     _fazenda.value = _fazenda.value.copy(carregando = false, erro = e.detalheOriginal())
                 }
@@ -143,6 +148,18 @@ class ProtocolosSanitarios(
         }
     }
 
+    /** Todas as páginas. Traz também o que vence nos próximos dias, para a lista envelhecer certa sem internet. */
+    private suspend fun buscarPendencias(): JsonElement {
+        val paginas = mutableListOf<JsonElement>()
+        var cursor: String? = null
+        do {
+            val pagina = api.pendenciasDaFazenda(DIAS_A_FRENTE, POR_PAGINA, cursor)
+            paginas += pagina
+            cursor = pagina.proximoCursor()
+        } while (cursor != null && paginas.size < MAX_PAGINAS)
+        return paginas.juntarPaginas()
+    }
+
     // ------------------------------------------------------------ protocolos do animal
 
     fun carregar(animal: Animal) {
@@ -151,7 +168,6 @@ class ProtocolosSanitarios(
         val naTela = _doAnimal.value.takeIf { it.animalId == animal.id }
         _doAnimal.value = (naTela ?: EstadoProtocolosAnimal(animal.id)).copy(erro = null)
         val remotoId = animal.remotoId ?: return
-        if (!_fazenda.value.disponivel) return
         jobAnimal = escopo.launch {
             _doAnimal.value = _doAnimal.value.copy(carregando = true)
             if (_doAnimal.value.protocolos == null) ler(arquivoAnimal(fazendaId, remotoId))?.let { (visto, json) ->
@@ -160,12 +176,18 @@ class ProtocolosSanitarios(
             try {
                 val json = api.protocolosDoAnimal(remotoId)
                 val visto = System.currentTimeMillis()
-                _doAnimal.value = EstadoProtocolosAnimal(animal.id, json.paraProtocolosDoAnimal(), vistoEm = visto)
+                _doAnimal.value = EstadoProtocolosAnimal(
+                    animal.id, json.paraProtocolosDoAnimal(), vistoEm = visto, avisos = _doAnimal.value.avisos
+                )
                 gravar(arquivoAnimal(fazendaId, remotoId), json, visto)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "GET protocolos do animal falhou: $e")
+                if (e is HttpException && e.rotaNaoExiste()) {
+                    _doAnimal.value = EstadoProtocolosAnimal(animal.id, semFuncao = true)
+                    return@launch
+                }
                 _doAnimal.value = _doAnimal.value.copy(
                     carregando = false,
                     erro = if (e is HttpException) e.detalheOriginal() else "Sem internet: não deu para atualizar."
@@ -192,16 +214,24 @@ class ProtocolosSanitarios(
             atualizar(forcar = true)
         }
         escopo.launch {
+            if (_doAnimal.value.animalId == animal.id) _doAnimal.value = _doAnimal.value.copy(avisos = emptyList())
             try {
-                chamada(remotoId).garantirSucesso()
+                val avisos = chamada(remotoId).garantirSucesso().body()?.avisosDoProtocolo().orEmpty()
+                if (_doAnimal.value.animalId == animal.id) _doAnimal.value = _doAnimal.value.copy(avisos = avisos)
                 onResultado(null)
                 recarregar()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                onResultado(e.detalheOriginal())
+                onResultado(
+                    // a resposta se perdeu, a pessoa mudou algo e mandou de novo: o primeiro valeu
+                    if (e.codigoDaBase() == "chave_reutilizada") "O registro anterior já tinha entrado. Volte e confira a etapa."
+                    else e.detalheOriginal()
+                )
+                // 404 e 409: alguém mexeu antes; a ficha estava velha
+                if (e.code() == 404 || e.code() == 409) recarregar()
             } catch (_: Exception) {
-                onResultado("Sem conexão com a base. Confira se entrou antes de tentar de novo.")
+                onResultado("Sem conexão com a base. Tente de novo: se já tinha entrado, não repete.")
                 recarregar()
             }
         }
@@ -224,19 +254,25 @@ class ProtocolosSanitarios(
 
     fun vincular(animal: Animal, protocoloId: String, onResultado: (String?) -> Unit) =
         mudar(animal, onResultado) {
-            api.vincularProtocolo(it, VincularProtocoloRequest(protocoloId, System.currentTimeMillis().paraDataApi()))
+            api.vincularProtocolo(protocoloId, VincularProtocoloRequest(listOf(it)))
         }
 
     fun encerrar(animal: Animal, vinculoId: String, motivo: String, onResultado: (String?) -> Unit) =
-        mudar(animal, onResultado) { api.encerrarProtocolo(it, vinculoId, EncerrarProtocoloRequest(motivo)) }
+        mudar(animal, onResultado) { api.encerrarProtocolo(vinculoId, EncerrarProtocoloRequest(motivo)) }
 
     /** [chave]: a mesma enquanto a janela estiver aberta, para tentar de novo sem aplicar duas vezes. */
     fun registrar(
-        animal: Animal, vinculoId: String, execucao: ExecucaoRequest, chave: String, onResultado: (String?) -> Unit
+        animal: Animal, vinculoId: String, etapaId: String, acao: AcaoEtapa, chave: String, onResultado: (String?) -> Unit
     ) = mudar(animal, { motivo ->
         onResultado(motivo)
-        if (motivo == null && execucao.itens != null) aoAplicar(animal)
-    }) { api.registrarExecucao(it, vinculoId, execucao, chave) }
+        if (motivo == null && acao is AcaoEtapa.Realizar) aoAplicar(animal)
+    }) {
+        when (acao) {
+            is AcaoEtapa.Realizar -> api.realizarEtapa(vinculoId, etapaId, acao, chave)
+            is AcaoEtapa.Adiar -> api.adiarEtapa(vinculoId, etapaId, acao, chave)
+            is AcaoEtapa.Pular -> api.pularEtapa(vinculoId, etapaId, acao, chave)
+        }
+    }
 
     fun novaChave(): String = UUID.randomUUID().toString()
 
@@ -254,5 +290,14 @@ class ProtocolosSanitarios(
         const val TAG = "ProtocolosSanitarios"
         const val ESPERA_MS = 2 * 60_000L
         const val ESPERA_SEM_FUNCAO_MS = 30 * 60_000L
+        // os máximos que a base aceita
+        const val DIAS_A_FRENTE = 30
+        const val POR_PAGINA = 200
+        // só para nunca ficar preso: 20 mil animais dão umas 113
+        const val MAX_PAGINAS = 500
+
+        /** 404 da rota em si, e não de um animal ou vínculo que sumiu. */
+        fun HttpException.rotaNaoExiste(): Boolean =
+            code() == 405 || (code() == 404 && codigoDaBase() != "nao_encontrado")
     }
 }

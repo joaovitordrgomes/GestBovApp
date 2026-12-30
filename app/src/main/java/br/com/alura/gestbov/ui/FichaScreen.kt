@@ -723,14 +723,14 @@ private fun CardHistoricoAtividades(
 ) {
     var filtro by rememberSaveable { mutableStateOf(FiltroAtividade.TODOS) }
 
-    // As aplicações já são exibidas abaixo com dose, carência e observação.
+    // As aplicações já vêm da base com dose, carência e observação.
     // Evita repetir o mesmo lançamento que também foi gravado como Evento. A que ainda está na
     // fila do celular fica: a base não sabe dela, e sumir daqui faria o peão aplicar de novo.
     val eventosExibidos = eventos
         .filterNot {
             it.titulo.startsWith("Aplicação de ", ignoreCase = true) &&
                     (it.detalhe?.contains("aguardando envio") != true ||
-                            // já subiu: aparece abaixo, vinda da base
+                            // já subiu: aparece a que veio da base
                             ficha.aplicacoes.any { ap ->
                                 it.titulo.equals("Aplicação de ${ap.produto}", ignoreCase = true) &&
                                         ap.data?.take(10) == it.dataHora.paraDataApi()
@@ -776,15 +776,12 @@ private fun CardHistoricoAtividades(
             }
         }
 
-        if (eventosExibidos.isNotEmpty()) {
-            eventosExibidos.forEachIndexed { indice, evento ->
-                if (indice > 0) HorizontalDivider(color = Border)
-                LinhaEventoAtividade(evento)
+        linhaDoTempo(eventosExibidos, aplicacoes).forEachIndexed { indice, registro ->
+            if (indice > 0) HorizontalDivider(color = Border)
+            when (registro) {
+                is Evento -> LinhaEventoAtividade(registro)
+                is AplicacaoSanitaria -> LinhaAplicacao(registro)
             }
-        }
-
-        if (eventosExibidos.isNotEmpty() && aplicacoes.isNotEmpty()) {
-            HorizontalDivider(color = Border)
         }
 
         when {
@@ -809,14 +806,18 @@ private fun CardHistoricoAtividades(
             semNada && ficha.carregando && mostrarAplicacoes -> EsqueletoLinhas(
                 quantidade = 3
             )
-
-            else -> aplicacoes.forEachIndexed { i, ap ->
-                if (i > 0) HorizontalDivider(color = Border)
-                LinhaAplicacao(ap)
-            }
         }
     }
 }
+
+/**
+ * Eventos e aplicações numa lista só, do mais novo para o mais antigo. A aplicação da base só tem o
+ * dia, sem a hora: fica em cima do que mais aconteceu nele.
+ */
+private fun linhaDoTempo(eventos: List<Evento>, aplicacoes: List<AplicacaoSanitaria>): List<Any> =
+    (aplicacoes.map { it.data?.take(10).orEmpty() to it } + eventos.map { it.dataHora.paraDataApi() to it })
+        .sortedByDescending { it.first } // estável: mantém a ordem dentro do dia
+        .map { it.second }
 
 @Composable
 private fun LinhaEventoAtividade(evento: Evento) {

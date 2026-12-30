@@ -219,6 +219,9 @@ fun TelaInicialScreen(
     /** Só o cargo dev vê o atalho para marcar o lado das fotos que subiram sem lado. */
     modoDesenvolvedor: Boolean = false,
     onAbrirClassificarFotos: () -> Unit = {},
+    /** O que os protocolos pedem hoje ("12 para aplicar"). null = nada, ou a base não tem a função. */
+    avisoProtocolos: String? = null,
+    onAbrirProtocolos: () -> Unit = {},
     anotacoesDe: (Long) -> kotlinx.coroutines.flow.Flow<List<br.com.alura.gestbov.data.AnotacaoCampo>> = {
         kotlinx.coroutines.flow.flowOf(emptyList())
     }
@@ -305,6 +308,8 @@ fun TelaInicialScreen(
             onAbrirFotografar = onAbrirFotografar,
             modoDesenvolvedor = modoDesenvolvedor,
             onAbrirClassificarFotos = onAbrirClassificarFotos,
+            avisoProtocolos = avisoProtocolos,
+            onAbrirProtocolos = onAbrirProtocolos,
             onCadastrar = onCadastrar,
             onAbrirVincular = onAbrirVincular,
             animais = animais,
@@ -469,6 +474,9 @@ fun Conteudo(
     onAbrirFotografar: () -> Unit = {},
     modoDesenvolvedor: Boolean = false,
     onAbrirClassificarFotos: () -> Unit = {},
+    /** O que os protocolos pedem hoje ("12 para aplicar"). null = nada, ou a base não tem a função. */
+    avisoProtocolos: String? = null,
+    onAbrirProtocolos: () -> Unit = {},
     onCadastrar: () -> Unit = onAbrirAnimais,
     onAbrirVincular: () -> Unit = {},
     animais: List<Animal> = emptyList(),
@@ -619,6 +627,14 @@ fun Conteudo(
                     }
                 }
             }
+
+            // ------------------------------------------------ protocolos (só com algo para fazer)
+            if (avisoProtocolos != null && !noTour) CartaoAviso(
+                titulo = "Protocolos",
+                texto = avisoProtocolos,
+                icone = Icons.Outlined.Vaccines,
+                onClick = onAbrirProtocolos
+            )
 
             // ------------------------------------------------ atalhos
             data class Atalho(val tipo: AtalhoInicio?, val titulo: String, val apoio: String, val icone: ImageVector, val alvo: String?, val onClick: () -> Unit)

@@ -222,9 +222,7 @@ data class CriarAplicacaoRequest(
     @SerializedName("item_id") val itemId: String,
     val dose: Double,
     val data: String,            // yyyy-MM-dd
-    val observacao: String? = null,
-    /** Etapa do plano sanitário que esta aplicação cumpre. null = avulsa: o plano não muda. */
-    @SerializedName("etapa_id") val etapaId: String? = null
+    val observacao: String? = null
 )
 
 // ============================================================ movimentações

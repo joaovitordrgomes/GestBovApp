@@ -222,6 +222,15 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
             "No período mostra o ganho de peso e o dinheiro que entrou e saiu nos dias escolhidos."
         )
     ),
+    PROTOCOLOS(
+        "Protocolos",
+        listOf(
+            "Mostra o que os protocolos pedem na fazenda, junto por etapa. Toque em uma para ver os animais, e em um animal para abrir a ficha.",
+            "Para aplicar: já chegou o dia ou está atrasado. A aplicação é registrada na ficha, no cartão Protocolos.",
+            "Para decidir: o app não manda aplicar. Pode ter passado da idade, faltar o nascimento ou a etapa anterior ter sido dispensada.",
+            "Sem internet, a lista é a última que o celular viu."
+        )
+    ),
     LOTE(
         "Desempenho do lote",
         listOf(

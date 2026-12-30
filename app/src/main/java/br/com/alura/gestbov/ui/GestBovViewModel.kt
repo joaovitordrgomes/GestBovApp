@@ -59,7 +59,6 @@ import br.com.alura.gestbov.api.ProtocoloItemRequest
 import br.com.alura.gestbov.api.origemParaApi
 import br.com.alura.gestbov.api.PastoDto
 import br.com.alura.gestbov.api.UsuarioDto
-import br.com.alura.gestbov.api.detalheOriginal
 import br.com.alura.gestbov.api.garantirSucesso
 import br.com.alura.gestbov.api.FotoParaClassificarDto
 import br.com.alura.gestbov.api.FotosSemPosicaoResponse
@@ -211,6 +210,12 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plano sanitário (calendário do animal). Some das telas enquanto a base não tiver a função. */
     val planosSanitarios = PlanosSanitarios(app, api, viewModelScope) { _sessao.value?.fazendaId }
+
+    /** Protocolos de cada animal e o que falta fazer. Escondido enquanto a base não tiver as rotas. */
+    val protocolosSanitarios = ProtocolosSanitarios(
+        app, api, viewModelScope,
+        aoAplicar = { itensBuscadosEm = 0L; carregarFicha(it, forcar = true) }
+    ) { _sessao.value?.fazendaId }
 
     private val sincronizadorRebanho = SincronizadorRebanho(
         db = db,
@@ -1068,6 +1073,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             _ficha.value = FichaSanitaria()
             resolvedor.planos = null
             planosSanitarios.apagar(fazendaId)
+            protocolosSanitarios.apagar(fazendaId)
             _lote.value = EstadoLoteAplicacao()
             itensCache = emptyMap()
             cacheLotes = null
@@ -2384,9 +2390,6 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
      * Registra a aplicação na base (a baixa no estoque e a carência são calculadas lá). Sem
      * internet, ou com o animal ainda só no celular, vai para a mesma fila do Manejo e sobe
      * depois. [onResultado] recebe null quando deu certo ou ficou na fila.
-     *
-     * Aplicação que cumpre uma etapa do plano ([etapaId]) ainda precisa de internet: a fila não
-     * guarda a etapa.
      */
     fun aplicarMedicamento(
         animal: Animal,
@@ -2394,13 +2397,11 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         dose: Double,
         data: Long,
         observacao: String?,
-        onResultado: (String?) -> Unit,
-        /** Etapa do plano sanitário que esta aplicação cumpre. null = avulsa. */
-        etapaId: String? = null
+        onResultado: (String?) -> Unit
     ) {
         val remotoId = animal.remotoId
         val produto = itensCache[itemId]
-        val podeGuardar = etapaId == null && produto != null
+        val podeGuardar = produto != null
         if (remotoId == null && !podeGuardar) {
             onResultado("Este animal ainda não subiu para a base. Sincronize com internet antes.")
             return
@@ -2420,7 +2421,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 api.criarAplicacao(
                     remotoId,
                     CriarAplicacaoRequest(
-                        itemId, dose, data.paraDataApi(), observacaoComChave(observacao, chave), etapaId
+                        itemId, dose, data.paraDataApi(), observacaoComChave(observacao, chave)
                     ),
                     chave
                 ).garantirSucesso()
@@ -2441,15 +2442,10 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 onResultado(null)
                 itensBuscadosEm = 0L // o saldo do produto mudou
                 carregarFicha(animal, forcar = true) // histórico e carência novos
-                if (etapaId != null) planosSanitarios.carregar(animal) // próxima data nova
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                onResultado(
-                    // as frases prontas do mensagemDaApi falam de compra e estágio, não de etapa
-                    if (etapaId != null) e.detalheOriginal()
-                    else e.mensagemDaApi() ?: "A base recusou a aplicação (erro ${e.code()})."
-                )
+                onResultado(e.mensagemDaApi() ?: "A base recusou a aplicação (erro ${e.code()}).")
             } catch (_: Exception) {
                 // a rede caiu no meio: pode ter chegado. A fila confere na base antes de reenviar.
                 onResultado(
@@ -2773,30 +2769,6 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             }
             onResultado(null)
             sincronizar()
-        }
-    }
-
-    /**
-     * Troca ou tira o plano sanitário de um animal que ainda não subiu para a base (vai junto com o
-     * cadastro). Se a base tinha recusado o animal, tenta enviar de novo.
-     */
-    fun mudarPlanoNoCelular(animalId: Long, planoId: String?, onResultado: (String?) -> Unit) {
-        viewModelScope.launch {
-            val dao = db.animalDao()
-            val animal = dao.porId(animalId)
-            when {
-                animal == null -> onResultado("Animal não encontrado.")
-                animal.remotoId != null -> onResultado("Este animal acabou de subir para a base. Tente de novo.")
-                else -> {
-                    dao.atualizar(animal.copy(planoId = planoId))
-                    onResultado(null)
-                    if (animalId in _errosAnimais.value) {
-                        _errosAnimais.update { it - animalId }
-                        if (_errosAnimais.value.isEmpty()) _erroEnvio.value = null
-                        sincronizar()
-                    }
-                }
-            }
         }
     }
 

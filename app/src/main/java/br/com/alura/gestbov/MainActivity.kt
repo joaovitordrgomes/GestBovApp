@@ -137,13 +137,13 @@ import br.com.alura.gestbov.ui.theme.logoFiltro
 import br.com.alura.gestbov.ui.visivelComTeclado
 import kotlinx.coroutines.delay
 
-private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOGRAFAR, CLASSIFICAR_FOTOS, VINCULAR, PAINEL, LOTE }
+private enum class Tela { INICIAL, ANIMAIS, CADASTRO, FICHA, MANEJO, PESAGEM, CONFERENCIA, MOVER, ANOTACOES, HISTORICO, CENTRAL, ALERTAS, FOTOGRAFAR, CLASSIFICAR_FOTOS, VINCULAR, PAINEL, LOTE, PROTOCOLOS }
 
 /** Profundidade da tela: entrar mais fundo desliza da direita, voltar desliza da esquerda. */
 private val Tela.nivel: Int
     get() = when (this) {
         Tela.INICIAL -> 0
-        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOGRAFAR, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR, Tela.PAINEL -> 1
+        Tela.ANIMAIS, Tela.MANEJO, Tela.PESAGEM, Tela.CONFERENCIA, Tela.MOVER, Tela.ANOTACOES, Tela.HISTORICO, Tela.CENTRAL, Tela.ALERTAS, Tela.FOTOGRAFAR, Tela.CLASSIFICAR_FOTOS, Tela.VINCULAR, Tela.PAINEL, Tela.PROTOCOLOS -> 1
         Tela.CADASTRO, Tela.FICHA, Tela.LOTE -> 2
     }
 
@@ -190,6 +190,7 @@ private fun Tela.paraAjuda(): TopicoAjuda = when (this) {
     Tela.VINCULAR -> TopicoAjuda.VINCULAR
     Tela.PAINEL -> TopicoAjuda.PAINEL
     Tela.LOTE -> TopicoAjuda.LOTE
+    Tela.PROTOCOLOS -> TopicoAjuda.PROTOCOLOS
 }
 
 class MainActivity : ComponentActivity() {
@@ -609,6 +610,11 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 // avisos (bastão/balança) bloqueados no Android: pergunta uma vez
                                                 if (!tourAberto) br.com.alura.gestbov.ui.PedirNotificacoes()
+                                                LaunchedEffect(Unit) { viewModel.protocolosSanitarios.atualizar() }
+                                                val pendenciasProtocolo by viewModel.protocolosSanitarios.fazenda.collectAsStateWithLifecycle()
+                                                val avisoProtocolos = remember(pendenciasProtocolo.pendencias, animais) {
+                                                    br.com.alura.gestbov.ui.avisoDosProtocolos(pendenciasProtocolo.pendencias, animais)
+                                                }
                                                 TelaInicialScreen(
                                                     nomeUsuario = (usuario.name?.trim()
                                                         ?.takeIf { it.isNotEmpty() }
@@ -625,6 +631,8 @@ class MainActivity : ComponentActivity() {
                                                     onAbrirAnotacoes = { tela = Tela.ANOTACOES },
                                                     onAbrirHistorico = { tela = Tela.HISTORICO },
                                                     onAbrirPainel = { tela = Tela.PAINEL },
+                                                    avisoProtocolos = avisoProtocolos,
+                                                    onAbrirProtocolos = { tela = Tela.PROTOCOLOS },
                                                     onAbrirCentral = { tela = Tela.CENTRAL },
                                                     onAbrirAlertas = { tela = Tela.ALERTAS },
                                                     pendentes = pendentes,
@@ -1109,6 +1117,33 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
+                                            Tela.PROTOCOLOS -> {
+                                                BackHandler { tela = Tela.INICIAL }
+                                                LaunchedEffect(Unit) { viewModel.protocolosSanitarios.atualizar() }
+                                                val pendencias by viewModel.protocolosSanitarios.fazenda.collectAsStateWithLifecycle()
+                                                val abrirFicha: (br.com.alura.gestbov.data.Animal) -> Unit = {
+                                                    fichaId = it.id
+                                                    origemFicha = Tela.PROTOCOLOS
+                                                    fichaAbrirAplicacao = false
+                                                    tela = Tela.FICHA
+                                                }
+                                                LeituraAbreFicha(
+                                                    bastao = viewModel.bastao,
+                                                    animais = animais,
+                                                    onAbrirFicha = abrirFicha,
+                                                    onCadastrarComRfid = {
+                                                        rfidNovo = it; origemCadastro = Tela.PROTOCOLOS; tela = Tela.CADASTRO
+                                                    }
+                                                )
+                                                br.com.alura.gestbov.ui.PendenciasScreen(
+                                                    estado = pendencias,
+                                                    animais = animais,
+                                                    onAtualizar = { viewModel.protocolosSanitarios.atualizar(forcar = true) },
+                                                    onAbrirFicha = abrirFicha,
+                                                    onVoltar = { tela = Tela.INICIAL }
+                                                )
+                                            }
+
                                             Tela.PAINEL, Tela.LOTE -> {
                                                 val noLote = telaAlvo == Tela.LOTE
                                                 BackHandler { tela = if (noLote) Tela.PAINEL else Tela.INICIAL }
@@ -1331,7 +1366,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                             .sortedByDescending { it.dataHora },
                                                         anotacoes = anotacoesDoAnimal,
-                                                        plano = br.com.alura.gestbov.ui.planoNaFicha(
+                                                        protocolos = br.com.alura.gestbov.ui.protocolosNaFicha(
                                                             viewModel,
                                                             animal,
                                                             usuario.cargo

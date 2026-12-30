@@ -193,46 +193,43 @@ interface GestBovApi {
     suspend fun criarProtocolo(@Body body: ProtocoloCriarRequest): Response<JsonElement>
 
     // ------------------------------------------------------- plano sanitário
-    // O calendário da vida do animal. O formato é lido em PlanoSanitario.kt; se a base mudar
-    // uma rota ou um campo, é lá e aqui que se acerta.
+    // Só a lista, para o campo do cadastro.
 
     /** Planos da fazenda. 404 = a base ainda não tem a função: o app a esconde. */
     @GET("planos-sanitarios")
     suspend fun listarPlanosSanitarios(): JsonElement
 
-    @GET("animais/{animal_id}/plano")
-    suspend fun planoDoAnimal(@Path("animal_id") animalId: String): JsonElement
+    // -------------------------------------------------- protocolos do animal
+    // Rotas PROPOSTAS: a base já calcula as pendências, mas ainda não as publica. O formato é lido
+    // em ProtocoloAnimal.kt; quando saírem, é lá e aqui que se acerta.
 
-    @POST("animais/{animal_id}/plano")
-    suspend fun escolherPlanoDoAnimal(
+    /** O que os protocolos pedem na fazenda toda. Sem esta rota, o app esconde a função. */
+    @GET("protocolos/pendencias")
+    suspend fun pendenciasDaFazenda(): JsonElement
+
+    @GET("animais/{animal_id}/protocolos")
+    suspend fun protocolosDoAnimal(@Path("animal_id") animalId: String): JsonElement
+
+    @POST("animais/{animal_id}/protocolos")
+    suspend fun vincularProtocolo(
         @Path("animal_id") animalId: String,
-        @Body body: EscolherPlanoRequest
+        @Body body: VincularProtocoloRequest
     ): Response<JsonElement>
 
-    @DELETE("animais/{animal_id}/plano")
-    suspend fun tirarPlanoDoAnimal(@Path("animal_id") animalId: String): Response<JsonElement>
-
-    /** Muda a etapa só neste animal. */
-    @PATCH("animais/{animal_id}/agenda/{etapa_id}")
-    suspend fun ajustarEtapa(
+    @POST("animais/{animal_id}/protocolos/{vinculo_id}/encerrar")
+    suspend fun encerrarProtocolo(
         @Path("animal_id") animalId: String,
-        @Path("etapa_id") etapaId: String,
-        @Body body: AjustarEtapaRequest
+        @Path("vinculo_id") vinculoId: String,
+        @Body body: EncerrarProtocoloRequest
     ): Response<JsonElement>
 
-    @POST("animais/{animal_id}/agenda")
-    suspend fun incluirTratamento(
+    /** Etapa aplicada (baixa o estoque) ou decidida. */
+    @POST("animais/{animal_id}/protocolos/{vinculo_id}/execucoes")
+    suspend fun registrarExecucao(
         @Path("animal_id") animalId: String,
-        @Body body: TratamentoRequest
-    ): Response<JsonElement>
-
-    /** Só tarefa sem produto. Com produto, a etapa é cumprida por [criarAplicacao] com etapa_id. */
-    @POST("animais/{animal_id}/agenda/{etapa_id}/concluir")
-    suspend fun concluirEtapa(
-        @Path("animal_id") animalId: String,
-        @Path("etapa_id") etapaId: String,
-        @Body body: ConcluirEtapaRequest,
-        @Header("Idempotency-Key") chave: String? = null
+        @Path("vinculo_id") vinculoId: String,
+        @Body body: ExecucaoRequest,
+        @Header("Idempotency-Key") chave: String
     ): Response<JsonElement>
 
     // ------------------------------------------------------------ fornecedores

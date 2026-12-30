@@ -20,7 +20,8 @@ class LeitorLinhas(private val tamanhoMaximo: Int = 64) {
         val linhas = mutableListOf<String>()
         for (i in 0 until quantidade) {
             val c = (bytes[i].toInt() and 0xFF).toChar()
-            if (c == '\r' || c == '\n') {
+            // \u0002 e \u0003: começo e fim de mensagem, que algumas marcas usam no lugar do Enter
+            if (c == '\r' || c == '\n' || c == '\u0002' || c == '\u0003') {
                 if (buffer.isNotEmpty() && !descartando) linhas += buffer.toString()
                 buffer.setLength(0)
                 descartando = false
@@ -54,8 +55,36 @@ class LeitorLinhas(private val tamanhoMaximo: Int = 64) {
  */
 fun extrairCodigoRfid(linha: String): String? {
     val limpo = linha.trim().filter { it != ' ' && it != '-' && it != '_' }
-    return limpo.takeIf { it.length == 15 && it.all(Char::isDigit) }
+    if (limpo.length == 15 && limpo.all(Char::isDigit)) return limpo
+    return chipNoMeioDaLinha(linha)
 }
+
+// 15 dígitos, juntos ou em grupos de 3 (com um separador só), sem outro dígito encostado
+private val CHIP_NA_LINHA = Regex("""(?<!\d)\d{3}(?:[ .-]?\d{3}){4}(?!\d)""")
+
+/** Começo do chip no Brasil e vizinhos (norma ISO 3166); 900 a 999 são os fabricantes. */
+private val PAISES_DO_CHIP = setOf("076", "032", "068", "600", "858")
+
+/**
+ * Bastão que manda o chip com data, hora, contador ou letras junto ("LA 982 000476402432 30/12/2026").
+ * Só vale se houver UM chip na linha e ele começar por fabricante ou país conhecido: assim um
+ * pedaço de data ou de número de série não vira brinco.
+ */
+private fun chipNoMeioDaLinha(linha: String): String? =
+    CHIP_NA_LINHA.findAll(semDataHora(semControle(linha)))
+        .map { m -> m.value.filter(Char::isDigit) }
+        .filter { it[0] == '9' || it.take(3) in PAISES_DO_CHIP }
+        .distinct().toList().singleOrNull()
+
+/** Tira os códigos invisíveis das pontas da linha. */
+internal fun semControle(linha: String): String = linha.trim { it.code < 32 || it.code == 127 || it == ' ' }
+
+private val DATA_OU_HORA = Regex(
+    """(?<!\d)(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})|\d{1,2}:\d{2}(?::\d{2})?)(?!\d)"""
+)
+
+/** Troca data e hora por ";", para os números dos lados não se juntarem. */
+internal fun semDataHora(linha: String): String = linha.replace(DATA_OU_HORA, ";")
 
 /**
  * Camada 3 — filtro de repetição imediata. Segurar o gatilho faz o bastão

@@ -218,8 +218,7 @@ fun CadastroAnimaisScreen(
         }
     }
     // guarda o último fornecedor usado, para já vir escolhido na próxima vez
-    val prefsCadastro = LocalContext.current
-        .getSharedPreferences("gestbov_cadastro", Context.MODE_PRIVATE)
+    val prefsCadastro = LocalContext.current.let { br.com.alura.gestbov.data.PrefsDaFazenda.abrir(it, br.com.alura.gestbov.data.PrefsDaFazenda.CADASTRO) }
 
     // Identificação (muda a cada animal)
     // Brinco sugerido: o maior brinco (só números) da base + 1. O peão pode trocar.
@@ -297,10 +296,29 @@ fun CadastroAnimaisScreen(
     LaunchedEffect(compras, compraId) {
         if (compraId != null && compras.isNotEmpty() && compras.none { it.id == compraId }) compraId = null
     }
-    var lote by rememberSaveable { mutableStateOf(prefsCadastro.getString("ultimo_lote", "") ?: "") }
+    // Estágio e pasto lembrados só valem se existem nesta fazenda: o envio cria na base o que não acha
+    val loteLembrado = remember { prefsCadastro.getString("ultimo_lote", null) }
+    val pastoLembrado = remember { prefsCadastro.getString("ultimo_pasto", null) }
+    var lote by rememberSaveable {
+        mutableStateOf(br.com.alura.gestbov.data.lembradoNaFazenda(loteLembrado, lotesExistentes))
+    }
     // true = o peão trocou o estágio na mão neste animal: o peso não troca mais por ele
     var loteNaMao by rememberSaveable { mutableStateOf(false) }
-    var pasto by rememberSaveable { mutableStateOf(prefsCadastro.getString("ultimo_pasto", "") ?: "") }
+    var pasto by rememberSaveable {
+        mutableStateOf(br.com.alura.gestbov.data.lembradoNaFazenda(pastoLembrado, pastosExistentes))
+    }
+    var pastoNaMao by rememberSaveable { mutableStateOf(false) }
+    // as listas podem chegar depois de abrir a tela
+    LaunchedEffect(lotesExistentes) {
+        if (!loteNaMao && lotesExistentes.isNotEmpty()) {
+            lote = br.com.alura.gestbov.data.lembradoNaFazenda(lote.ifBlank { loteLembrado }, lotesExistentes)
+        }
+    }
+    LaunchedEffect(pastosExistentes) {
+        if (!pastoNaMao && pastosExistentes.isNotEmpty()) {
+            pasto = br.com.alura.gestbov.data.lembradoNaFazenda(pasto.ifBlank { pastoLembrado }, pastosExistentes)
+        }
+    }
     // "nascimento" | "compra" | "transferencia" (os valores que a base aceita) ou vazio
     var origem by rememberSaveable { mutableStateOf(prefsCadastro.getString("ultima_origem", "compra") ?: "compra") }
     // com compra, origem e fornecedor vêm dela
@@ -1170,7 +1188,7 @@ fun CadastroAnimaisScreen(
                 if (!c.conhecido) erros += "Estágio ${c.nome} é novo na fazenda. Confira."
             }
             is ComandoVoz.Pasto -> {
-                pasto = c.nome
+                pasto = c.nome; pastoNaMao = true
                 if (!c.conhecido) erros += "Pasto ${c.nome} é novo na fazenda. Confira."
             }
             is ComandoVoz.Origem -> origem = c.valor
@@ -1196,7 +1214,7 @@ fun CadastroAnimaisScreen(
                 CampoVoz.NOME -> nome = ""
                 CampoVoz.CATEGORIA -> { categoria = ""; categoriaManual = false }
                 CampoVoz.ESTAGIO -> { lote = ""; loteNaMao = true }
-                CampoVoz.PASTO -> pasto = ""
+                CampoVoz.PASTO -> { pasto = ""; pastoNaMao = true }
                 CampoVoz.FORNECEDOR -> fornecedorNome = ""
                 CampoVoz.PROTOCOLO -> protocolo = ""
                 CampoVoz.PESO -> { peso = ""; pesoDigitado = false }
@@ -1515,7 +1533,7 @@ fun CadastroAnimaisScreen(
 
                 SelecaoDropdown(
                     valor = pasto,
-                    onChange = { pasto = it },
+                    onChange = { pasto = it; pastoNaMao = true },
                     rotulo = "Pasto",
                     opcoes = pastos,
                     placeholder = "Selecione ou digite",

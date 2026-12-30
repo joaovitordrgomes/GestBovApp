@@ -266,3 +266,98 @@ fun JsonElement.paraPendencias(): List<PendenciaDaFazenda> = lista("items", "ite
             etapa = (o.get("etapa")?.takeIf { it.isJsonObject }?.asJsonObject ?: o).paraEtapa() ?: return@mapNotNull null
         )
     }
+
+// ==================================================================== aplicar no manejo
+
+/** A primeira etapa de um protocolo da fazenda: é a única que a base aplica por enquanto. */
+data class ProtocoloParaAplicar(
+    val id: String,
+    val nome: String,
+    val etapa: String,
+    val totalEtapas: Int,
+    val itens: List<ItemDaEtapa>,
+    /** item_id -> saldo, na unidade da dose. */
+    val saldos: Map<String, Double>,
+    /** Sexo.MACHO, Sexo.FEMEA ou null (os dois). */
+    val sexo: String?,
+    val porIdade: Boolean,
+    val idadeMin: Int?,
+    val idadeMax: Int?
+) {
+    /** "Ivomec 5 ml + Vacina Y 2 ml" */
+    val produtos: String
+        get() = itens.joinToString(" + ") { i ->
+            listOfNotNull(i.nome, i.dose?.let { it.toString().removeSuffix(".0").replace('.', ',') }, i.unidade).joinToString(" ")
+        }
+
+    /** "Só fêmea, de 3 a 8 meses". null = vale para todos. */
+    val regra: String?
+        get() {
+            val quem = when (sexo) { null -> null; br.com.alura.gestbov.data.Sexo.FEMEA -> "só fêmea"; else -> "só macho" }
+            val idade = if (!porIdade) null else when {
+                idadeMin != null && idadeMax != null -> "de $idadeMin a $idadeMax meses"
+                idadeMax != null -> "até $idadeMax meses"
+                idadeMin != null -> "a partir de $idadeMin meses"
+                else -> null
+            }
+            return listOfNotNull(quem, idade).joinToString(", ").ifEmpty { null }?.replaceFirstChar { it.uppercase() }
+        }
+
+    /** Por que este animal não pode receber em [dia]; null = pode. A mesma conta da base (motivo_da_recusa). */
+    fun recusa(sexoAnimal: String, nascimento: LocalDate?, dia: LocalDate): String? = when {
+        sexo != null && sexo != sexoAnimal -> if (sexo == br.com.alura.gestbov.data.Sexo.FEMEA) "só pode em fêmea" else "só pode em macho"
+        !porIdade -> null
+        nascimento == null -> "sem data de nascimento"
+        dia < dataDaIdade(nascimento, idadeMin ?: 0) -> "ainda não tem $idadeMin ${if (idadeMin == 1) "mês" else "meses"}"
+        idadeMax != null && dia > dataDaIdade(nascimento, idadeMax) -> "passou de $idadeMax ${if (idadeMax == 1) "mês" else "meses"}"
+        else -> null
+    }
+}
+
+/** GET /protocolos: os ativos, com a primeira etapa. Base antiga (sem etapas): os itens soltos. */
+fun JsonElement.paraProtocolosParaAplicar(): List<ProtocoloParaAplicar> = lista("items", "itens", "protocolos", "data")
+    .filter { it.txt("ativo") != "false" && it.txt("deleted_at") == null }
+    .mapNotNull { o ->
+        val etapas = o.get("etapas").lista().sortedBy { it.num("ordem") ?: 0.0 }
+        val etapa = etapas.firstOrNull()
+        val itens = (etapa ?: o).get("itens").lista().filter { it.txt("item_id") != null }
+        if (itens.isEmpty()) return@mapNotNull null
+        ProtocoloParaAplicar(
+            id = o.txt("id") ?: return@mapNotNull null,
+            nome = o.txt("nome") ?: return@mapNotNull null,
+            etapa = etapa?.txt("nome").orEmpty(),
+            totalEtapas = etapas.size.coerceAtLeast(1),
+            itens = itens.map {
+                ItemDaEtapa(it.txt("item_id")!!, it.txt("item_nome", "nome") ?: "Produto", it.num("dose"), it.txt("unidade_aplicacao", "unidade"))
+            },
+            saldos = itens.mapNotNull { i -> i.num("saldo")?.let { i.txt("item_id")!! to it } }.toMap(),
+            sexo = sexoLocalDe(etapa?.txt("filtro_sexo")),
+            porIdade = etapa?.txt("gatilho") == "idade",
+            idadeMin = etapa?.num("idade_min_meses")?.toInt(),
+            idadeMax = etapa?.num("idade_max_meses")?.toInt()
+        )
+    }
+    .sortedBy { it.nome.lowercase() }
+
+/** POST /animais/{id}/protocolo: aplica todos os produtos da primeira etapa. */
+data class AplicarProtocoloRequest(
+    @SerializedName("protocolo_id") val protocoloId: String,
+    val data: String
+)
+
+/** Da resposta: o fim da carência do animal (yyyy-MM-dd). */
+fun JsonElement.carenciaDoAnimal(): String? =
+    takeIf { it.isJsonObject }?.asJsonObject?.get("animal")?.takeIf { it.isJsonObject }?.asJsonObject?.txt("carencia_ate")?.take(10)
+
+private const val ITEM_PROTOCOLO = "protocolo:"
+
+/** No manejo e na fila do celular, o protocolo entra no lugar do produto, com este id. */
+fun ProtocoloParaAplicar.comoItem() = ItemSanitario(
+    id = ITEM_PROTOCOLO + id,
+    nome = if (nome.startsWith("protocolo", ignoreCase = true)) nome else "Protocolo $nome",
+    categoria = "protocolo", unidadeAplicacao = "", carenciaDias = null, saldoAplicacao = null
+)
+
+/** O id do protocolo, se [itemId] for de um; null = é um produto. */
+fun protocoloDoItem(itemId: String?): String? =
+    itemId?.takeIf { it.startsWith(ITEM_PROTOCOLO) }?.removePrefix(ITEM_PROTOCOLO)

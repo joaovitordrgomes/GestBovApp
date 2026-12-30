@@ -124,10 +124,16 @@ class EnvioFotosWorker(contexto: Context, parametros: WorkerParameters) : Corout
 
 /**
  * Aviso antes de sair da conta. [registros] = pesagens, cadastros etc. que não subiram; [fotos] =
- * todas as fotos que só existem neste celular, inclusive as recusadas.
+ * todas as fotos que só existem neste celular, inclusive as recusadas; [abertos] = animais numa
+ * pesagem ou manejo que ninguém finalizou.
  */
-fun textoSairDaConta(registros: Int, fotos: Int): String {
+fun textoSairDaConta(registros: Int, fotos: Int, abertos: Int = 0): String {
     val partes = mutableListOf<String>()
+    if (abertos > 0) {
+        partes += "Há uma pesagem ou manejo que não foi finalizado, com " +
+                (if (abertos == 1) "1 animal" else "$abertos animais") +
+                ". Ao sair, isso será PERDIDO. Para guardar, volte e toque em finalizar."
+    }
     if (registros > 0) {
         partes += (if (registros == 1) "Há 1 registro que ainda não subiu para a base. "
         else "Há $registros registros que ainda não subiram para a base. ") +
@@ -138,7 +144,7 @@ fun textoSairDaConta(registros: Int, fotos: Int): String {
         else "Há $fotos fotos da pesagem que não foram enviadas. Ao sair, elas serão PERDIDAS: ") +
                 "fotos não entram no backup e não há como recuperar."
     }
-    partes += if (fotos > 0 && !Aparencia.fotosDadosMoveis) {
+    if (registros > 0 || fotos > 0) partes += if (fotos > 0 && !Aparencia.fotosDadosMoveis) {
         "Conecte-se ao Wi-Fi e espere o envio terminar antes de sair."
     } else {
         "Conecte-se à internet e espere o envio terminar antes de sair."

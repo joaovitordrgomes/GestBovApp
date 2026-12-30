@@ -53,6 +53,8 @@ import br.com.alura.gestbov.api.ProtocoloRemoto
 import br.com.alura.gestbov.api.RecusaLocal
 import br.com.alura.gestbov.api.ehRecusaDeEstoque
 import br.com.alura.gestbov.api.motivoSemEstoque
+import br.com.alura.gestbov.api.mensagemDoCadastro
+import br.com.alura.gestbov.api.protocoloNaoServe
 import br.com.alura.gestbov.api.paraProtocolos
 import br.com.alura.gestbov.api.ProtocoloCriarRequest
 import br.com.alura.gestbov.api.ProtocoloItemRequest
@@ -292,6 +294,15 @@ class SincronizadorRebanho(
         var erroEnvio: String? = null
         val errosPorAnimal = mutableMapOf<Long, String>()
         for (pendente in dao.listar(fazendaId).filter { it.remotoId == null }) {
+            // o protocolo não serve para este animal: não insiste enquanto ninguém mexer nele
+            val recusado = recusadosPeloProtocolo[pendente.id]
+            if (recusado != null && recusado.animal == pendente &&
+                System.currentTimeMillis() - recusado.em < DESCANSO_RECUSA_MS
+            ) {
+                errosPorAnimal[pendente.id] = recusado.motivo
+                erroEnvio = erroEnvio ?: "Brinco ${pendente.brinco}: ${recusado.motivo}"
+                continue
+            }
             try {
                 val criado = criarNoBanco(pendente)
                 if (criado?.id != null) {
@@ -313,11 +324,17 @@ class SincronizadorRebanho(
                 errosPorAnimal[pendente.id] = motivo
                 erroEnvio = erroEnvio ?: "Brinco ${pendente.brinco}: $motivo"
             } catch (e: HttpException) {
-                val msgBase = e.mensagemDaApi()
+                val msgBase = e.mensagemDoCadastro()
                 if (pendente.protocoloEntrada.isNotBlank() && msgBase?.ehRecusaDeEstoque() == true) {
                     val motivo = motivoSemEstoque(pendente.protocoloEntrada, msgBase)
                     errosPorAnimal[pendente.id] = motivo
                     erroEnvio = erroEnvio ?: "Brinco ${pendente.brinco}: $motivo"
+                    continue
+                }
+                if (msgBase != null && e.protocoloNaoServe()) {
+                    recusadosPeloProtocolo[pendente.id] = RecusaDeProtocolo(pendente, msgBase, System.currentTimeMillis())
+                    errosPorAnimal[pendente.id] = msgBase
+                    erroEnvio = erroEnvio ?: "Brinco ${pendente.brinco}: $msgBase"
                     continue
                 }
                 // 409 = o brinco já existe na base: só vincula o id em vez de ficar preso na fila
@@ -408,8 +425,7 @@ class SincronizadorRebanho(
         // primeiro o protocolo: se ele não existe mais, nada é criado na base (nem lote/pasto)
         val protocoloId = resolvedor.protocolo(animal.protocoloEntrada)
         val planoId = resolvedor.plano(animal.planoId)
-        val loteId = resolvedor.lote(animal.lote)
-        val pastoId = resolvedor.pasto(animal.pasto)
+        val (loteId, pastoId) = resolvedor.loteEPasto(animal.lote, animal.pasto)
         val paiId = animal.pai?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
         val maeId = animal.matriz?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
         // O animal não tem coluna de fornecedor na base (fica no registro de compra);
@@ -442,7 +458,14 @@ class SincronizadorRebanho(
         }
     }
 
+    private class RecusaDeProtocolo(val animal: Animal, val motivo: String, val em: Long)
+
     private companion object {
+        /** Do app inteiro: a sincronização da tela e a de segundo plano são instâncias diferentes. */
+        val recusadosPeloProtocolo = java.util.concurrent.ConcurrentHashMap<Long, RecusaDeProtocolo>()
+
+        /** Depois disso tenta de novo: o protocolo pode ter sido corrigido no site. */
+        const val DESCANSO_RECUSA_MS = 12 * 3_600_000L
         const val TAG = "SincronizadorRebanho"
         const val MAX_PAGINAS_ANIMAIS = 500
     }

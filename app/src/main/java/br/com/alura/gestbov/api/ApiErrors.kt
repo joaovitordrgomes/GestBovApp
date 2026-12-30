@@ -43,6 +43,16 @@ fun Throwable.mensagemDaApi(): String? {
     return mensagemBrutaDaApi()?.emLinguagemSimples(code())
 }
 
+private val PROTOCOLO_NAO_SERVE = setOf("sexo_incompativel", "sem_data_nascimento", "fora_da_janela")
+
+/** O sexo ou a idade do animal não atende ao protocolo: reenviar igual dá o mesmo erro. */
+fun HttpException.protocoloNaoServe(): Boolean = codigoApi() in PROTOCOLO_NAO_SERVE
+
+/** No cadastro, junto do motivo vai o que fazer. */
+fun HttpException.mensagemDoCadastro(): String? = mensagemDaApi()?.let {
+    if (protocoloNaoServe()) it.trim() + " Corrija o animal, troque o protocolo ou envie sem protocolo." else it
+}
+
 /** Frase para os códigos de erro que a base manda em `code`. null = código sem frase própria. */
 private fun mensagemDoCodigo(codigo: String?): String? = when (codigo) {
     "data_incoerente" -> "A data ou a idade não fecha (máximo 25 anos e nada no futuro). Confira o nascimento."

@@ -126,7 +126,7 @@ data class UltimaPesagemLote(
     val pesados: Int,
     val faltam: List<String>,
     val pesoMedio: Double?,
-    /** Brincos (em [chaveBrinco]) pesados naquele dia: serve para retomar a pesagem de onde parou. */
+    /** Brincos (em [chaveBrinco]) pesados nessa pesagem: serve para retomar a pesagem de onde parou. */
     val brincosPesados: Set<String> = emptySet()
 ) {
     val completa: Boolean get() = total > 0 && faltam.isEmpty()
@@ -140,7 +140,8 @@ data class UltimaPesagemLote(
 }
 
 /**
- * A última pesagem do [lote]: o dia mais recente em que algum animal do lote foi pesado.
+ * A última pesagem do [lote]: o dia mais recente em que algum animal do lote foi pesado, junto com
+ * a véspera (pesagem que começou num dia e terminou no outro é uma só).
  * Compara com os animais que estão no lote agora (menos os cadastrados depois daquele dia).
  * Devolve null se o lote nunca foi pesado. Só usa pesagens gravadas no histórico, então
  * "finalizei e salvei" fecha a pesagem; o que ficou só na tela (sem salvar) não conta.
@@ -167,10 +168,12 @@ fun ultimaPesagemDoLote(
     val inicio = cal.timeInMillis
     cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
     val fim = cal.timeInMillis
+    cal.add(java.util.Calendar.DAY_OF_MONTH, -2)
+    val vespera = cal.timeInMillis
 
-    // última pesagem de cada animal naquele dia
+    // última pesagem de cada animal nesses dias
     val doDia = pesagens
-        .filter { it.dataHora in inicio until fim }
+        .filter { it.dataHora in vespera until fim }
         .groupBy { chaveBrinco(it.brinco) }
         .mapValues { (_, l) -> l.maxByOrNull { it.dataHora }!! }
 

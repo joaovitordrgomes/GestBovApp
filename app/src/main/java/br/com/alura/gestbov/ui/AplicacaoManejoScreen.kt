@@ -82,6 +82,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import br.com.alura.gestbov.api.ItemSanitario
+import br.com.alura.gestbov.api.ProtocoloParaAplicar
+import br.com.alura.gestbov.api.comoItem
+import br.com.alura.gestbov.api.protocoloDoItem
 import br.com.alura.gestbov.bastao.BastaoBluetooth
 import br.com.alura.gestbov.bastao.StatusBastao
 import br.com.alura.gestbov.data.Animal
@@ -119,8 +122,12 @@ data class DadosAplicacao(
     /** Na unidade de aplicação do item (ex.: ml). */
     val dosePorAnimal: Double,
     val via: String,
-    val loteProduto: String?
-)
+    val loteProduto: String?,
+    /** Em vez de um produto: todos os produtos do protocolo (a dose vem dele). [item] é só o nome. */
+    val protocolo: ProtocoloParaAplicar? = null
+) {
+    val titulo: String get() = if (protocolo != null) item.nome else "Aplicação de ${item.nome}"
+}
 
 // Tempo para o peão desfazer antes de a aplicação ser enviada: vem de Configurações (Aparencia).
 
@@ -132,7 +139,7 @@ private data class LeituraManejo(val codigo: String, val hora: String)
 private data class AvisoManejo(val texto: String, val erro: Boolean, val acao: AcaoAviso? = null)
 
 /** Resultado da última leitura: decide a cor, o ícone e o som do painel grande. */
-private enum class TipoLeitura { OK, NAO_CADASTRADO, REPETIDO, CARENCIA, FORA_DO_LOTE }
+private enum class TipoLeitura { OK, NAO_CADASTRADO, REPETIDO, CARENCIA, FORA_DO_LOTE, NAO_PODE }
 
 /** [seq] muda a cada leitura (mesmo animal lido de novo reanima o painel). */
 private data class EventoLeitura(
@@ -181,7 +188,9 @@ fun AplicacaoManejoScreen(
     /** Código lido que não é de nenhum animal: o aviso oferece "Cadastrar". null = sem o botão. */
     onCadastrarComRfid: ((String) -> Unit)? = null,
     carencias: Map<String, String> = emptyMap(),
-    onSessaoAtualizada: (Int, String) -> Unit = { _, _ -> }
+    onSessaoAtualizada: (Int, String) -> Unit = { _, _ -> },
+    /** Protocolos da fazenda: aparecem junto dos produtos. null = ainda não vieram. */
+    protocolos: List<ProtocoloParaAplicar>? = null
 ) {
     // curral: a tela não apaga sozinha
     ManterTelaLigada()
@@ -190,17 +199,19 @@ fun AplicacaoManejoScreen(
     val fala = rememberFalaPesagem()
 
     // ---- estoque (produtos que já estão cadastrados)
-    var itens by remember { mutableStateOf<List<ItemSanitario>?>(null) } // null = carregando
+    var produtos by remember { mutableStateOf<List<ItemSanitario>?>(null) } // null = carregando
+    // os protocolos entram na mesma lista: escolher um aplica todos os produtos dele de uma vez
+    val itens = remember(produtos, protocolos) { produtos?.let { it + protocolos.orEmpty().map { p -> p.comoItem() } } }
     var erroItens by remember { mutableStateOf<String?>(null) }
     var tentativa by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(tentativa) {
-        itens = null
+        produtos = null
         erroItens = null
         onCarregarItens { r ->
-            r.onSuccess { itens = it }
+            r.onSuccess { produtos = it }
                 .onFailure {
-                    itens = emptyList()
+                    produtos = emptyList()
                     erroItens = "Não foi possível carregar o estoque. Verifique a internet."
                 }
         }
@@ -210,7 +221,7 @@ fun AplicacaoManejoScreen(
     // Começa com os dados da última aplicação (produto, dose, via...): no curral quase
     // sempre é o mesmo produto vários dias seguidos. O peão só confere e segue.
     val contexto = LocalContext.current
-    val prefs = remember { contexto.getSharedPreferences("gestbov_manejo", Context.MODE_PRIVATE) }
+    val prefs = remember { br.com.alura.gestbov.data.PrefsDaFazenda.abrir(contexto, br.com.alura.gestbov.data.PrefsDaFazenda.MANEJO) }
     val temSessaoManejoSalva = remember {
         prefs.getString("sessaoLeituras", "").orEmpty().isNotBlank()
     }
@@ -260,17 +271,34 @@ fun AplicacaoManejoScreen(
     }
 
     // Já tem produto e dose da última vez: abre resumido, direto na leitura. O produto fica à vista.
-    var configAberta by rememberSaveable { mutableStateOf(!Aparencia.manejoResumido || itemId == null || dose.toDoseOrNull() == null) }
+    var configAberta by rememberSaveable { mutableStateOf(
+        !Aparencia.manejoResumido || itemId == null || (dose.toDoseOrNull() == null && protocoloDoItem(itemId) == null)
+    ) }
     var loteSelecionado by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendoLote by remember { mutableStateOf(false) }
 
     val produto = itens?.firstOrNull { it.id == itemId }
     val unidade = produto?.unidadeAplicacao.orEmpty()
-    val doseValor = dose.toDoseOrNull()
-    val configCompleta = produto != null && doseValor != null
+    val protocolo = protocolos?.firstOrNull { it.id == protocoloDoItem(itemId) }
+    val doseValor = if (protocolo != null) null else dose.toDoseOrNull()
+    val configCompleta = produto != null && (doseValor != null || protocolo != null)
+
+    /** Por que o animal não pode receber o protocolo (sexo ou idade). null = pode. */
+    fun naoPode(a: Animal): String? = protocolo?.recusa(
+        a.sexo,
+        a.dataNascimento?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() },
+        java.time.LocalDate.now()
+    )
+    fun dadosDaAplicacao(): DadosAplicacao? = when {
+        produto == null -> null
+        protocolo != null -> DadosAplicacao(produto, 0.0, via = "", loteProduto = null, protocolo = protocolo)
+        doseValor != null -> DadosAplicacao(produto, doseValor, via, loteProduto.trim().ifEmpty { null })
+        else -> null
+    }
 
     LaunchedEffect(itens) {
         val lista = itens ?: return@LaunchedEffect
+        if (protocoloDoItem(itemId) != null && protocolos == null) return@LaunchedEffect // ainda vêm
         if (lista.none { it.id == itemId }) {
             // produto lembrado que não existe mais no estoque: descarta (lista vazia = estoque não veio)
             if (lista.isNotEmpty()) itemId = null
@@ -281,6 +309,7 @@ fun AplicacaoManejoScreen(
     // ---- leituras
     val leituras = rememberSaveable(saver = leiturasSaver) { mutableStateListOf<LeituraManejo>() }
     var sessaoManejoRestaurada by remember { mutableStateOf(false) }
+    var jaAplicadosAntes by remember { mutableIntStateOf(0) }
 
     // A lista de animais e o lote ficam no aparelho para permitir sair da tela e retomar depois.
     LaunchedEffect(Unit) {
@@ -294,30 +323,28 @@ fun AplicacaoManejoScreen(
                 }
             }
             .toList()
+        // o app fechou no meio do envio: quem já foi aplicado não volta para a lista
+        val aberto = br.com.alura.gestbov.data.ManejoAberto(prefs)
+        val faltam = recuperadas.filterNot { aberto.jaAplicado(it.codigo) }
+        if (!lote.aplicando && !lote.concluido) jaAplicadosAntes = recuperadas.size - faltam.size
         leituras.clear()
-        leituras.addAll(recuperadas)
+        leituras.addAll(faltam)
         loteSelecionado = prefs.getString("sessaoLote", null)
         sessaoManejoRestaurada = true
     }
 
-    LaunchedEffect(sessaoManejoRestaurada, leituras.toList(), loteSelecionado, lote.concluido, lote.falhas) {
+    LaunchedEffect(sessaoManejoRestaurada, leituras.toList(), loteSelecionado, lote.aplicando, lote.concluido, lote.falhas) {
         if (!sessaoManejoRestaurada) return@LaunchedEffect
         if (lote.concluido && lote.falhas.isEmpty()) {
             leituras.clear()
-            prefs.edit()
-                .remove("sessaoLeituras")
-                .remove("sessaoLote")
-                .remove("sessaoItemId")
-                .remove("sessaoFiltro")
-                .remove("sessaoDose")
-                .remove("sessaoVia")
-                .remove("sessaoLoteProduto")
-                .apply()
+            br.com.alura.gestbov.data.ManejoAberto(prefs).terminar()
         } else {
             val serializadas = leituras.joinToString("\n") { "${it.codigo}\t${it.hora}" }
             prefs.edit()
                 .putString("sessaoLeituras", serializadas)
                 .putString("sessaoLote", loteSelecionado)
+                // a lista acima já está sem os aplicados (durante o envio e o resultado, ainda não)
+                .apply { if (!lote.aplicando && !lote.concluido) remove(br.com.alura.gestbov.data.ManejoAberto.APLICADOS) }
                 .apply()
         }
     }
@@ -338,6 +365,14 @@ fun AplicacaoManejoScreen(
 
     var brincoManual by rememberSaveable { mutableStateOf("") }
     var aviso by remember { mutableStateOf<AvisoManejo?>(null) }
+    LaunchedEffect(jaAplicadosAntes) {
+        val n = jaAplicadosAntes
+        if (n > 0) aviso = AvisoManejo(
+            (if (n == 1) "1 animal já tinha sido aplicado" else "$n animais já tinham sido aplicados") +
+                    " antes de o app fechar e " + (if (n == 1) "saiu" else "saíram") + " da lista.",
+            erro = false
+        )
+    }
     // "Desfazer": ao tocar em Finalizar, a aplicação só é enviada depois de alguns
     // segundos. Dá tempo de cancelar um erro sem precisar de um "tem certeza?".
     var envioPendente by remember { mutableStateOf<Pair<DadosAplicacao, List<Animal>>?>(null) }
@@ -374,7 +409,7 @@ fun AplicacaoManejoScreen(
                     TipoLeitura.OK -> ToneGenerator.TONE_PROP_ACK
                     TipoLeitura.NAO_CADASTRADO -> ToneGenerator.TONE_PROP_NACK
                     TipoLeitura.REPETIDO, TipoLeitura.CARENCIA -> ToneGenerator.TONE_PROP_BEEP2
-                    TipoLeitura.FORA_DO_LOTE -> ToneGenerator.TONE_PROP_NACK
+                    TipoLeitura.FORA_DO_LOTE, TipoLeitura.NAO_PODE -> ToneGenerator.TONE_PROP_NACK
                 },
                 if (tipo == TipoLeitura.OK) 150 else 500
             )
@@ -431,6 +466,15 @@ fun AplicacaoManejoScreen(
             return
         }
 
+        // protocolo com regra de sexo ou idade: avisa agora, antes da agulha
+        val motivo = animal?.let { naoPode(it) }
+        if (animal != null && motivo != null) {
+            aviso = AvisoManejo("Brinco ${animal.brinco} não pode receber este protocolo: $motivo.", erro = true)
+            anunciar(TipoLeitura.NAO_PODE, codigo, animal)
+            fala.falar("Atenção. Brinco ${animal.brinco} não pode receber. ${motivo.replaceFirstChar { it.uppercase() }}.")
+            return
+        }
+
         // Carência impede vender e abater, não tratar: o animal entra, só com o aviso.
         val fimCarencia = animal?.remotoId?.let { carencias[it] }
         leituras.add(0, LeituraManejo(codigo, horaAgora()))
@@ -465,7 +509,8 @@ fun AplicacaoManejoScreen(
     OuvirBastao(bastao) { registrarLeitura(it) }
 
     val lidos = leituras.map { it to acharAnimal(it.codigo) }
-    val encontrados = lidos.mapNotNull { it.second }.distinctBy { it.id }
+    // trocou para um protocolo com regra depois de ler: quem não pode fica na lista, mas não recebe
+    val (naoPodem, encontrados) = lidos.mapNotNull { it.second }.distinctBy { it.id }.partition { naoPode(it) != null }
     LaunchedEffect(encontrados.size, produto?.nome, loteSelecionado, lote.concluido) {
         val detalhe = buildString {
             append(produto?.nome ?: "Produto não selecionado")
@@ -476,9 +521,10 @@ fun AplicacaoManejoScreen(
     val naoCadastrados = lidos.count { it.second == null }
     val naoSincronizados = encontrados.count { it.remotoId == null }
     val lotes = remember(animais) { lotesParaPesagem(animais) }
-    val conferencia = remember(animais, loteSelecionado, leituras.size) {
+    // no protocolo com regra, só conta (e só falta) quem pode receber
+    val conferencia = remember(animais, loteSelecionado, leituras.size, protocolo) {
         loteSelecionado?.let {
-            conferirLote(animais, it, encontrados.map { animal -> animal.id }.toSet())
+            conferirLote(animais.filter { a -> naoPode(a) == null }, it, encontrados.map { animal -> animal.id }.toSet())
         }
     }
 
@@ -487,6 +533,12 @@ fun AplicacaoManejoScreen(
     val necessario = doseValor?.times(encontrados.size)
     val semSaldo = saldo != null && necessario != null && encontrados.isNotEmpty() &&
             necessario > saldo + 1e-9
+
+    // no protocolo, o que vai faltar de cada produto
+    val faltaNoProtocolo = protocolo?.itens.orEmpty().filter { i ->
+        val tem = itens?.firstOrNull { it.id == i.itemId }?.saldoAplicacao ?: protocolo?.saldos?.get(i.itemId)
+        tem != null && (i.dose ?: 0.0) * encontrados.size > tem + 1e-9
+    }.map { it.nome }
 
     // estoque negativo é permitido: sem saldo só avisa, não bloqueia
     val podeFinalizar = configCompleta && encontrados.isNotEmpty() && !bloqueado
@@ -525,16 +577,12 @@ fun AplicacaoManejoScreen(
                 }
             },
             finalizar = {
-                if (!podeFinalizar || produto == null || doseValor == null)
+                val dados = dadosDaAplicacao()
+                if (!podeFinalizar || dados == null)
                     RespostaVoz.Erro("Ainda não dá para finalizar. Leia pelo menos um animal.")
                 else {
-                    envioPendente = DadosAplicacao(
-                        item = produto,
-                        dosePorAnimal = doseValor,
-                        via = via,
-                        loteProduto = loteProduto.trim().ifEmpty { null }
-                    ) to encontrados.toList()
-                    RespostaVoz.Ok(null, "Enviando ${produto.nome} em ${encontrados.size}. Diga \"cancelar\" para segurar.")
+                    envioPendente = dados to encontrados.toList()
+                    RespostaVoz.Ok(null, "Enviando ${dados.item.nome} em ${encontrados.size}. Diga \"cancelar\" para segurar.")
                 }
             },
             confirmar = {
@@ -554,7 +602,6 @@ fun AplicacaoManejoScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Background,
-        floatingActionButton = { BotaoVoz(voz) },
         topBar = {
             CabecalhoManejo(
                 titulo = "Manejo sanitário",
@@ -607,7 +654,7 @@ fun AplicacaoManejoScreen(
                 }
                 if (!configCompleta) {
                     Text(
-                        text = "Escolha o produto e informe a dose para poder finalizar.",
+                        text = "Escolha o produto (com a dose) ou o protocolo para poder finalizar.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -618,6 +665,21 @@ fun AplicacaoManejoScreen(
                         color = WarningText
                     )
                 }
+                if (naoPodem.isNotEmpty()) Text(
+                    "Não podem receber e ficam de fora: " + naoPodem.take(8).joinToString(", ") { it.brinco } +
+                            if (naoPodem.size > 8) " e mais ${naoPodem.size - 8}." else ".",
+                    style = MaterialTheme.typography.bodySmall, color = WarningText
+                )
+                // o estágio não passou inteiro: quem falta não recebe
+                if (conferencia != null && conferencia.pesados > 0 && conferencia.faltam.isNotEmpty() && configCompleta) Text(
+                    (if (conferencia.faltam.size == 1) "Falta 1 do estágio, que não vai receber." else
+                        "Faltam ${conferencia.faltam.size} do estágio, que não vão receber."),
+                    style = MaterialTheme.typography.bodySmall, color = WarningText
+                )
+                if (faltaNoProtocolo.isNotEmpty() && encontrados.isNotEmpty()) Text(
+                    "Estoque vai ficar negativo: ${faltaNoProtocolo.joinToString(", ")}. Você pode finalizar mesmo assim.",
+                    style = MaterialTheme.typography.bodySmall, color = WarningText
+                )
                 if (semSaldo && doseValor != null && necessario != null && saldo != null) {
                     Text(
                         text = "Estoque vai ficar negativo: ${encontrados.size} animais × ${doseValor.fmtManejo()} " +
@@ -627,20 +689,17 @@ fun AplicacaoManejoScreen(
                         color = WarningText
                     )
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 Button(
                     onClick = {
-                        if (produto != null && doseValor != null) {
-                            envioPendente = DadosAplicacao(
-                                item = produto,
-                                dosePorAnimal = doseValor,
-                                via = via,
-                                loteProduto = loteProduto.trim().ifEmpty { null }
-                            ) to encontrados.toList()
-                        }
+                        dadosDaAplicacao()?.let { envioPendente = it to encontrados.toList() }
                     },
                     enabled = podeFinalizar,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .heightIn(min = 56.dp)
                         .alvoTour("manejo.finalizar"),
                     shape = RoundedCornerShape(14.dp),
@@ -659,6 +718,8 @@ fun AplicacaoManejoScreen(
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
+                }
+                BotaoVozNaBarra(voz)
                 }
             }
         }
@@ -722,9 +783,12 @@ fun AplicacaoManejoScreen(
                             ) {
                                 produto?.categoria?.let { Etiqueta(categoriaTexto(it)) }
                                 Etiqueta(produto?.nome.orEmpty())
-                                Etiqueta("${dose.trim()} $unidade".trim())
-                                Etiqueta(via)
+                                if (protocolo == null) {
+                                    Etiqueta("${dose.trim()} $unidade".trim())
+                                    Etiqueta(via)
+                                }
                             }
+                            protocolo?.let { ResumoProtocolo(it) }
                             // antes do primeiro animal: o produto veio da outra vez, alguém precisa olhar
                             if (restaurado && leituras.isEmpty()) {
                                 Text(
@@ -769,7 +833,7 @@ fun AplicacaoManejoScreen(
                             }
                             // Produto: vem do estoque cadastrado
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Produto", style = MaterialTheme.typography.labelMedium,color = TextPrimary)
+                                Text("Produto ou protocolo", style = MaterialTheme.typography.labelMedium,color = TextPrimary)
                                 val visiveis = itens.orEmpty().filter { filtro == null || it.categoria == filtro }
                                 val mensagemErroItens = erroItens // cópia local: a delegada não permite smart cast
                                 when {
@@ -806,7 +870,8 @@ fun AplicacaoManejoScreen(
                                         color = WarningText
                                     )
                                 }
-                                produto?.let { i ->
+                                protocolo?.let { ResumoProtocolo(it) }
+                                if (protocolo == null) produto?.let { i ->
                                     val partes = buildList {
                                         i.saldoAplicacao?.let { add("Saldo: ${it.fmtManejo()} ${i.unidadeAplicacao}") }
                                         val dias = i.carenciaDias ?: 0
@@ -816,7 +881,8 @@ fun AplicacaoManejoScreen(
                                 }
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            // no protocolo a dose já vem de cada produto
+                            if (protocolo == null) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 CampoManejo(
                                     valor = dose,
                                     onChange = { dose = it },
@@ -834,7 +900,7 @@ fun AplicacaoManejoScreen(
                                 )
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (protocolo == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Via de aplicação", style = MaterialTheme.typography.labelMedium,color = TextPrimary)
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1070,6 +1136,17 @@ fun AplicacaoManejoScreen(
     }
 }
 
+/** Os produtos, a regra e o aviso de que só vai a primeira etapa. */
+@Composable
+private fun ResumoProtocolo(p: ProtocoloParaAplicar) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text("Por animal: ${p.produtos}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+    p.regra?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = AccentText) }
+    if (p.totalEtapas > 1) Text(
+        "São ${p.totalEtapas} etapas. Aqui aplica só a primeira" + (p.etapa.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") + ".",
+        style = MaterialTheme.typography.bodyMedium, color = WarningText
+    )
+}
+
 @Composable
 private fun ConferenciaManejo(c: ConferenciaLote) {
     val fracao = if (c.total == 0) 0f else (c.pesados.toFloat() / c.total).coerceIn(0f, 1f)
@@ -1248,12 +1325,12 @@ private fun PainelLeitura(evento: EventoLeitura?, total: Int) {
         TipoLeitura.OK -> PrimaryGreen
         TipoLeitura.NAO_CADASTRADO -> Color(0xFFB3261E)
         TipoLeitura.REPETIDO, TipoLeitura.CARENCIA -> Color(0xFFF2B01E)
-        TipoLeitura.FORA_DO_LOTE -> Color(0xFFB3261E)
+        TipoLeitura.FORA_DO_LOTE, TipoLeitura.NAO_PODE -> Color(0xFFB3261E)
         null -> SageSurface
     }
     val textoCor = when (evento?.tipo) {
         TipoLeitura.REPETIDO, TipoLeitura.CARENCIA -> Color(0xFF1E1E1E)
-        TipoLeitura.OK, TipoLeitura.NAO_CADASTRADO, TipoLeitura.FORA_DO_LOTE -> Color.White
+        TipoLeitura.OK, TipoLeitura.NAO_CADASTRADO, TipoLeitura.FORA_DO_LOTE, TipoLeitura.NAO_PODE -> Color.White
         null -> TextSecondary
     }
     val fundo by animateColorAsState(fundoAlvo, tween(180), label = "fundoLeitura")
@@ -1303,7 +1380,7 @@ private fun PainelLeitura(evento: EventoLeitura?, total: Int) {
                             TipoLeitura.OK, TipoLeitura.CARENCIA -> Icons.Outlined.Check
                             TipoLeitura.NAO_CADASTRADO -> Icons.Outlined.Close
                             TipoLeitura.REPETIDO -> Icons.Outlined.Info
-                            TipoLeitura.FORA_DO_LOTE -> Icons.Outlined.Close
+                            TipoLeitura.FORA_DO_LOTE, TipoLeitura.NAO_PODE -> Icons.Outlined.Close
                         },
                         contentDescription = null,
                         tint = textoCor,
@@ -1317,6 +1394,7 @@ private fun PainelLeitura(evento: EventoLeitura?, total: Int) {
                         TipoLeitura.REPETIDO -> "Já lido nesta aplicação"
                         TipoLeitura.CARENCIA -> "Adicionado · em carência"
                         TipoLeitura.FORA_DO_LOTE -> "Animal fora do estágio"
+                        TipoLeitura.NAO_PODE -> "Não pode receber"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = textoCor

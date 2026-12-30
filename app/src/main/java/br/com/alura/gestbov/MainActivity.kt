@@ -236,7 +236,6 @@ class MainActivity : ComponentActivity() {
         // aberto por um atalho do ícone (só na abertura; girar a tela não repete)
         if (savedInstanceState == null) atalhoPendente = intent?.getStringExtra(EXTRA_TELA)
         br.com.alura.gestbov.ui.theme.Aparencia.iniciar(this)
-        br.com.alura.gestbov.ui.UltimosUsados.iniciar(this)
         br.com.alura.gestbov.ui.UsoAtalhos.iniciar(this)
         enableEdgeToEdge()
         setContent {
@@ -274,24 +273,25 @@ class MainActivity : ComponentActivity() {
                 var tela by rememberSaveable { mutableStateOf(Tela.INICIAL) }
                 // O resumo das operações fica persistido no aparelho, não apenas em rememberSaveable.
                 // Assim os cards continuam disponíveis depois de encerrar e abrir o aplicativo.
-                val prefsOperacoes = remember(ctx) {
-                    ctx.getSharedPreferences(
-                        "gestbov_operacoes_ativas",
-                        android.content.Context.MODE_PRIVATE
-                    )
+                // Por fazenda: outra conta no mesmo celular começa sem nada da anterior.
+                val fazenda = sessao?.fazendaId
+                val prefsOperacoes = remember(ctx, fazenda) {
+                    br.com.alura.gestbov.data.PrefsDaFazenda.abrir(ctx, br.com.alura.gestbov.data.PrefsDaFazenda.OPERACOES, fazenda)
                 }
-                var quantidadePesagemAtiva by rememberSaveable {
+                var quantidadePesagemAtiva by rememberSaveable(fazenda) {
                     mutableStateOf(prefsOperacoes.getInt("pesagem_quantidade", 0))
                 }
-                var detalhePesagemAtiva by rememberSaveable {
+                var detalhePesagemAtiva by rememberSaveable(fazenda) {
                     mutableStateOf(prefsOperacoes.getString("pesagem_detalhe", "").orEmpty())
                 }
-                var quantidadeManejoAtiva by rememberSaveable {
+                var quantidadeManejoAtiva by rememberSaveable(fazenda) {
                     mutableStateOf(prefsOperacoes.getInt("manejo_quantidade", 0))
                 }
-                var detalheManejoAtiva by rememberSaveable {
+                var detalheManejoAtiva by rememberSaveable(fazenda) {
                     mutableStateOf(prefsOperacoes.getString("manejo_detalhe", "").orEmpty())
                 }
+                // só existe no celular e some ao sair da conta
+                val naoFinalizados = quantidadePesagemAtiva + quantidadeManejoAtiva
                 val operacoesAtivas = buildList {
                     if (quantidadePesagemAtiva > 0) add(
                         OperacaoAtiva(
@@ -309,12 +309,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 // RFID lido na lista que não existia: o cadastro abre já com ele
-                var rfidNovo by rememberSaveable { mutableStateOf<String?>(null) }
+                var rfidNovo by rememberSaveable(fazenda) { mutableStateOf<String?>(null) }
                 // brinco lido na tela inicial que a próxima tela (pesagem, mover, anotação) já usa
-                var codigoParaTela by rememberSaveable { mutableStateOf<String?>(null) }
+                var codigoParaTela by rememberSaveable(fazenda) { mutableStateOf<String?>(null) }
                 // para onde o voltar do cadastro leva (a tela que pediu o cadastro)
                 // estágio que a pesagem deve abrir ("Continuar pesagem" de um alerta)
-                var loteParaPesagem by rememberSaveable { mutableStateOf<String?>(null) }
+                var loteParaPesagem by rememberSaveable(fazenda) { mutableStateOf<String?>(null) }
                 var origemCadastro by rememberSaveable { mutableStateOf(Tela.ANIMAIS) }
 
                 // "Cadastrar" de um aviso de brinco não cadastrado: volta para a mesma tela depois
@@ -343,12 +343,14 @@ class MainActivity : ComponentActivity() {
                 }
                 // id local (Room) do animal da ficha. Guarda o id, não o objeto: assim a
                 // ficha sempre mostra a versão atual da lista (depois de editar, sincronizar...)
-                var fichaId by rememberSaveable { mutableStateOf<Long?>(null) }
+                var fichaId by rememberSaveable(fazenda) { mutableStateOf<Long?>(null) }
+                // animal com o registro de morte aberto (a cópia: ele some da lista ao registrar)
+                var animalMorte by remember(fazenda) { mutableStateOf<br.com.alura.gestbov.data.Animal?>(null) }
                 // de onde a ficha foi aberta (o voltar leva para lá) e se deve abrir já na aplicação
                 var origemFicha by rememberSaveable { mutableStateOf(Tela.ANIMAIS) }
                 // painel: como os lotes estão juntados e qual está aberto
                 var agruparLote by rememberSaveable { mutableStateOf(br.com.alura.gestbov.ui.AgruparLote.COMPRA) }
-                var loteAberto by rememberSaveable { mutableStateOf<String?>(null) }
+                var loteAberto by rememberSaveable(fazenda) { mutableStateOf<String?>(null) }
                 var fichaAbrirAplicacao by rememberSaveable { mutableStateOf(false) }
                 // "Corrigir" da faixa: a ficha abre já na edição, no campo do erro
                 var fichaCorrigir by rememberSaveable { mutableStateOf(false) }
@@ -415,6 +417,7 @@ class MainActivity : ComponentActivity() {
                 val pendentesPesagens by viewModel.pendentesPesagens.collectAsStateWithLifecycle()
                 val pendentesTransferencias by viewModel.pendentesTransferencias.collectAsStateWithLifecycle()
                 val pendentesEdicoes by viewModel.pendentesEdicoes.collectAsStateWithLifecycle()
+                val pendentesMortes by viewModel.pendentesMortes.collectAsStateWithLifecycle()
                 val pendentesFotos by viewModel.pendentesFotos.collectAsStateWithLifecycle()
                 val fotosNoCelular by viewModel.fotosNoCelular.collectAsStateWithLifecycle()
                 val ultimaFotoRebanho by viewModel.ultimaFotoRebanho.collectAsStateWithLifecycle()
@@ -432,6 +435,7 @@ class MainActivity : ComponentActivity() {
                     pendentesPesagens,
                     pendentesTransferencias,
                     pendentesEdicoes,
+                    pendentesMortes,
                     online,
                     erroEnvio,
                     estadoBastaoAlerta,
@@ -441,7 +445,7 @@ class MainActivity : ComponentActivity() {
                     montarAlertas(
                         animais, carencias, errosAnimais,
                         pendentesAnimais, pendentesAplicacoes, pendentesPesagens,
-                        pendentesTransferencias + pendentesEdicoes,
+                        pendentesTransferencias + pendentesEdicoes + pendentesMortes,
                         online, erroEnvio,
                         bastaoFora = br.com.alura.gestbov.ui.equipamentoFora(
                             viewModel.bastao.disponivel, viewModel.bastao.enderecoSalvo, estadoBastaoAlerta
@@ -529,7 +533,7 @@ class MainActivity : ComponentActivity() {
                 // ou o motivo do erro); um erro que não some não fica na tela para sempre.
                 var faixaFechada by rememberSaveable { mutableStateOf<String?>(null) }
                 val chaveFaixa =
-                    "$online|$pendentesAnimais|$pendentesAplicacoes|$pendentesPesagens|$pendentesTransferencias|$pendentesEdicoes|${pendentesFotos > 0}|$erroEnvio"
+                    "$online|$pendentesAnimais|$pendentesAplicacoes|$pendentesPesagens|$pendentesTransferencias|$pendentesEdicoes|$pendentesMortes|${pendentesFotos > 0}|$erroEnvio"
                 val mostrarFaixa = usuario != null && pronto && splashMinimoConcluido &&
                         (!online || pendentes > 0 || pendentesFotos > 0) && !tecladoAberto && faixaFechada != chaveFaixa && !tourAberto
 
@@ -680,6 +684,9 @@ class MainActivity : ComponentActivity() {
                                                                 codigoParaTela = codigo; tela =
                                                                     Tela.ANOTACOES
                                                             }
+
+                                                            br.com.alura.gestbov.ui.AcaoAnimalLido.MORTE ->
+                                                                animalMorte = animal
                                                         }
                                                     },
                                                     onCadastrarComRfid = {
@@ -762,7 +769,7 @@ class MainActivity : ComponentActivity() {
                                                         onSair = {
                                                             aparenciaAberta = false
                                                             // Mantém a proteção contra perder registros que ainda estão só no aparelho.
-                                                            if (pendentes > 0 || !viewModel.logout()) confirmarSaida =
+                                                            if (pendentes > 0 || naoFinalizados > 0 || !viewModel.logout()) confirmarSaida =
                                                                 true
                                                         }
                                                     )
@@ -827,7 +834,8 @@ class MainActivity : ComponentActivity() {
                                                             Text(
                                                                 br.com.alura.gestbov.ui.textoSairDaConta(
                                                                     pendentes,
-                                                                    fotosNoCelular
+                                                                    fotosNoCelular,
+                                                                    naoFinalizados
                                                                 )
                                                             )
                                                         },
@@ -835,6 +843,10 @@ class MainActivity : ComponentActivity() {
                                                             TextButton(onClick = {
                                                                 confirmarSaida = false
                                                                 viewModel.logout(confirmado = true)
+                                                                // a pesagem e o manejo abertos foram apagados junto
+                                                                quantidadePesagemAtiva = 0
+                                                                quantidadeManejoAtiva = 0
+                                                                prefsOperacoes.edit().clear().apply()
                                                             }) {
                                                                 Text(
                                                                     "Sair e apagar",
@@ -863,7 +875,10 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 // Ao abrir: puxa o rebanho (pula se sincronizou há menos de 2 min)
                                                 LaunchedEffect(Unit) { viewModel.sincronizarSeDesatualizado() }
+                                                LaunchedEffect(Unit) { viewModel.carregarProtocolosManejo() }
+                                                val protocolosManejo by viewModel.protocolosManejo.collectAsStateWithLifecycle()
                                                 AplicacaoManejoScreen(
+                                                    protocolos = protocolosManejo,
                                                     onCadastrarComRfid = cadastrarVindoDe(Tela.MANEJO),
                                                     animais = animais,
                                                     bastao = viewModel.bastao,
@@ -980,6 +995,7 @@ class MainActivity : ComponentActivity() {
                                                     animais = animais,
                                                     nomesLotes = nomesLotes,
                                                     nomesPastos = nomesPastos,
+                                                    vinculos = viewModel.listasCadastro.collectAsStateWithLifecycle().value.vinculos,
                                                     bastao = viewModel.bastao,
                                                     online = online,
                                                     onMover = { lista, destino, aoAndar, aoTerminar ->
@@ -1098,7 +1114,9 @@ class MainActivity : ComponentActivity() {
                                                 CentralCampoScreen(
                                                     bastao = viewModel.bastao,
                                                     balanca = viewModel.balanca,
-                                                    onVoltar = { tela = Tela.INICIAL }
+                                                    onVoltar = { tela = Tela.INICIAL },
+                                                    modoDesenvolvedor = usuario?.cargo?.trim()?.lowercase() in
+                                                            setOf("dev", "desenvolvedor")
                                                 )
                                             }
 
@@ -1324,6 +1342,12 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         onSalvarEdicao = viewModel::salvarEdicao,
                                                         onExcluir = viewModel::excluirAnimal,
+                                                        onRegistrarMorte = if (br.com.alura.gestbov.ui.perfilTelas(
+                                                                usuario.cargo
+                                                            ).registrarMorte
+                                                        ) {
+                                                            { animalMorte = animal }
+                                                        } else null,
                                                         podeExcluir = usuario.podeExcluirAnimais(),
                                                         podeEditar = br.com.alura.gestbov.ui.perfilTelas(
                                                             usuario.cargo
@@ -1501,6 +1525,7 @@ class MainActivity : ComponentActivity() {
                                 pendentesPesagens = pendentesPesagens,
                                 pendentesTransferencias = pendentesTransferencias,
                                 pendentesEdicoes = pendentesEdicoes,
+                                pendentesMortes = pendentesMortes,
                                 pendentesFotos = pendentesFotos,
                                 fotosSoNoWifi = !br.com.alura.gestbov.ui.theme.Aparencia.fotosDadosMoveis,
                                 onEnviarAgora = viewModel::sincronizar,
@@ -1539,6 +1564,15 @@ class MainActivity : ComponentActivity() {
                                         br.com.alura.gestbov.ui.AbaNavegacao.ANOTAR -> Tela.ANOTACOES
                                     }
                                 }
+                            )
+                        }
+                        animalMorte?.let { alvo ->
+                            br.com.alura.gestbov.ui.RegistrarMorteFluxo(
+                                animal = alvo,
+                                eventos = eventos,
+                                onRegistrar = viewModel::registrarMorte,
+                                onDesfazer = viewModel::desfazerMorte,
+                                onFechar = { animalMorte = null }
                             )
                         }
                         if (confirmarExcluirErros && qtdComErro > 0) {

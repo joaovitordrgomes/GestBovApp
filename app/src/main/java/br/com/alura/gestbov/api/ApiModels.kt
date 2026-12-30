@@ -137,6 +137,12 @@ data class AtualizarAnimalRequest(
 )
 
 /** POST /animais/{id}/pesagens — é assim que o peso atual anda na base. */
+data class RegistrarSaidaRequest(
+    val status: String,
+    @SerializedName("data_saida") val dataSaida: String,   // yyyy-MM-dd
+    @SerializedName("motivo_saida") val motivoSaida: String? = null
+)
+
 data class CriarPesagemRequest(
     val data: String,   // yyyy-MM-dd
     val peso: Double,

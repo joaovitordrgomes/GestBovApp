@@ -66,6 +66,9 @@ import br.com.alura.gestbov.api.MarcarPosicaoRequest
 import br.com.alura.gestbov.data.PosicaoFoto
 import br.com.alura.gestbov.api.renovarLogin
 import br.com.alura.gestbov.api.mensagemDaApi
+import br.com.alura.gestbov.api.mensagemDoCadastro
+import br.com.alura.gestbov.api.carenciaDoAnimal
+import br.com.alura.gestbov.api.paraProtocolosParaAplicar
 import br.com.alura.gestbov.api.mensagemDeLogin
 import br.com.alura.gestbov.api.paraAnimalLocal
 import br.com.alura.gestbov.api.paraAtualizarRequest
@@ -98,6 +101,11 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
+import br.com.alura.gestbov.data.PrefsDaFazenda
+import br.com.alura.gestbov.data.animalJaSaiu
+import br.com.alura.gestbov.data.recusaDefinitiva
+import br.com.alura.gestbov.api.cargoNaoPode
+import br.com.alura.gestbov.api.detalheOriginal
 import br.com.alura.gestbov.data.Sessao
 import br.com.alura.gestbov.data.SessionStore
 import kotlinx.coroutines.CancellationException
@@ -236,7 +244,10 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         db = db,
         fila = envio.transferencias,
         eventosDaEdicao = { antes, depois -> eventosDaEdicao(antes, depois) },
-        registrarEventos = { registrarEventos(it) }
+        registrarEventos = { registrarEventos(it) },
+        resolver = { a, d ->
+            br.com.alura.gestbov.data.resolverDestino(_listasCadastro.value.vinculos, a.lote, d.lote, d.pasto)
+        }
     )
 
     // ------------------------------------------- listas do cadastro (lotes, pastos, protocolos)
@@ -267,12 +278,21 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.getOrNull().orEmpty()
 
-    /** Faixas de peso dos estágios ativos que vieram da base: guarda (sem internet no curral) e publica. */
+    private fun vinculosGuardados(fazendaId: String): List<br.com.alura.gestbov.data.VinculoPasto> = runCatching {
+        Gson().fromJson<List<br.com.alura.gestbov.data.VinculoPasto>>(
+            prefsSync.getString("lotes_vinculos_$fazendaId", null),
+            object : TypeToken<List<br.com.alura.gestbov.data.VinculoPasto>>() {}.type
+        )
+    }.getOrNull().orEmpty()
+
+    /** Faixas de peso (e o pasto) dos estágios ativos que vieram da base: guarda (sem internet no curral) e publica. */
     private fun guardarFaixas(fazendaId: String, lista: List<LoteDto>) {
         val faixas = lista.filter { it.ativo != false && (it.pesoMin != null || it.pesoMax != null) }
             .mapNotNull { l -> l.nome?.trim()?.takeIf { it.isNotEmpty() }?.let { FaixaEstagio(it, l.pesoMin, l.pesoMax, l.estagio) } }
         prefsSync.edit().putString("lotes_faixas_$fazendaId", Gson().toJson(faixas)).apply()
-        if (_sessao.value?.fazendaId == fazendaId) _listasCadastro.update { it.copy(faixas = faixas) }
+        val vinculos = lista.vinculos()
+        prefsSync.edit().putString("lotes_vinculos_$fazendaId", Gson().toJson(vinculos)).apply()
+        if (_sessao.value?.fazendaId == fazendaId) _listasCadastro.update { it.copy(faixas = faixas, vinculos = vinculos) }
     }
 
     private fun publicarListas(
@@ -342,7 +362,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 lotes = nomesGuardados("lotes_nomes", fazendaId).limpo(),
                 pastos = nomesGuardados("pastos_nomes", fazendaId).limpo(),
                 protocolos = nomesGuardados("protocolos_nomes", fazendaId).limpo(),
-                faixas = faixasGuardadas(fazendaId)
+                faixas = faixasGuardadas(fazendaId),
+                vinculos = vinculosGuardados(fazendaId)
             )
         }
         // 2) e depois a base (abrir o cadastro de novo em menos de 2 min usa o que já veio)
@@ -351,20 +372,30 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         listasBuscadasEm = agora
         planosSanitarios.atualizarLista()
         viewModelScope.launch {
+            // a conta mudou no meio: a resposta (e o token das próximas) é de outra fazenda
+            fun mudouDeConta() = _sessao.value?.fazendaId != fazendaId
             runCatching { api.listarLotes() }.getOrNull()?.let { lista ->
+                if (mudouDeConta()) return@launch
                 cacheLotes = lista
                 val nomes = lista.filter { it.ativo != false }.mapNotNull { it.nome }
                 guardarNomes("lotes_nomes", fazendaId, nomes)
                 publicarListas(fazendaId, lotes = nomes)
                 guardarFaixas(fazendaId, lista)
             }
+            if (mudouDeConta()) return@launch
             runCatching { api.listarPastos() }.getOrNull()?.let { lista ->
+                if (mudouDeConta()) return@launch
                 cachePastos = lista
                 val nomes = lista.filter { it.ativo != false }.mapNotNull { it.nome }
                 guardarNomes("pastos_nomes", fazendaId, nomes)
                 publicarListas(fazendaId, pastos = nomes)
             }
+            if (mudouDeConta()) return@launch
             val (remotos, erro) = buscarProtocolosNaBase()
+            if (mudouDeConta()) {
+                cacheProtocolos = null
+                return@launch
+            }
             if (remotos != null) {
                 guardarNomes("protocolos_nomes", fazendaId, remotos)
                 // versões antigas guardavam no aparelho protocolos que a base nunca aceitou
@@ -516,6 +547,17 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
+    /** Mortes registradas sem internet, na fila para subir. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pendentesMortes: StateFlow<Int> = _sessao
+        .map { it?.fazendaId }
+        .distinctUntilChanged()
+        .flatMapLatest { fazendaId ->
+            if (fazendaId == null) flowOf(0)
+            else db.mortePendenteDao().contar(fazendaId)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
     /** Anotações de campo (doente, bicheira...) que ainda não subiram para a base. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val pendentesAnotacoes: StateFlow<Int> = _sessao
@@ -575,7 +617,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         combine(
             listOf(
                 pendentesAnimais, pendentesAplicacoes, pendentesPesagens, pendentesAnotacoes,
-                pendentesTransferencias, pendentesEdicoes
+                pendentesTransferencias, pendentesEdicoes, pendentesMortes
             )
         ) { it.sum() }
             .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
@@ -600,7 +642,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 animais.map { lista -> lista.filter { it.remotoId == null } }.distinctUntilChanged(),
                 pendentesAplicacoes,
                 pendentesPesagens,
-                combine(pendentesAnotacoes, pendentesTransferencias, pendentesEdicoes) { a, t, e -> Triple(a, t, e) }
+                combine(pendentesAnotacoes, pendentesTransferencias, pendentesEdicoes, pendentesMortes) { a, t, e, m -> listOf(a, t, e, m) }
             ) { fazendaId, _, _, _, _ -> fazendaId }
                 .debounce(2_000)
                 .collect { fazendaId -> if (fazendaId != null) gravarBackup(fazendaId) }
@@ -616,10 +658,12 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             val anotacoesFila = db.anotacaoCampoDao().listarPendentes(fazendaId)
             val transferenciasFila = db.transferenciaPendenteDao().listar(fazendaId)
             val edicoesFila = db.edicaoPendenteDao().listar(fazendaId)
+            val mortesFila = db.mortePendenteDao().listar(fazendaId)
             val idsEditados = edicoesFila.map { it.animalId }.toSet()
             val animaisEditados = todos.filter { it.id in idsEditados }
             val vazio = animaisLocais.isEmpty() && aplicacoes.isEmpty() && pesagensFila.isEmpty() &&
-                    anotacoesFila.isEmpty() && transferenciasFila.isEmpty() && edicoesFila.isEmpty()
+                    anotacoesFila.isEmpty() && transferenciasFila.isEmpty() && edicoesFila.isEmpty() &&
+                    mortesFila.isEmpty()
             // backup vazio só substitui um que tinha registros (= eles subiram): um celular que
             // nunca teve pendências não apaga o backup antigo de uma instalação anterior
             if (vazio && !backupComRegistros) return
@@ -634,7 +678,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                         anotacoes = anotacoesFila,
                         transferencias = transferenciasFila,
                         edicoes = edicoesFila,
-                        animaisEditados = animaisEditados
+                        animaisEditados = animaisEditados,
+                        mortes = mortesFila
                     )
                 )
             }
@@ -794,6 +839,12 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     outrosNovos++
                 }
+                for (m in conteudo.mortes.orEmpty()) {
+                    val animal = porRemoto[m.remotoId]
+                    if (animal != null &&
+                        db.mortePendenteDao().inserir(m.copy(id = 0, fazendaId = fazendaId, animalId = animal.id)) > 0
+                    ) outrosNovos++ else pulados++
+                }
                 onResultado(
                     "Restaurados: $animaisNovos ${if (animaisNovos == 1) "animal" else "animais"}, " +
                             "$aplicacoesNovas ${if (aplicacoesNovas == 1) "aplicação" else "aplicações"} e " +
@@ -940,7 +991,13 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         // ler a sessão decifra com o Keystore (dezenas de ms): fora da thread da tela, para a
         // abertura não travar. A tela de abertura espera o "pronto".
         viewModelScope.launch {
-            val salva = withContext(Dispatchers.IO) { store.carregar() }
+            val salva = withContext(Dispatchers.IO) {
+                store.carregar().also { s ->
+                    runCatching { separarPorFazenda(s?.fazendaId) }
+                        .onFailure { Log.w(TAG, "Não consegui separar os dados antigos por fazenda: $it") }
+                }
+            }
+            if (salva != null) abrirFazenda(salva.fazendaId)
             _sessao.value = salva
             persistir = salva != null
             _pronto.value = true
@@ -984,6 +1041,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val resposta = api.login(LoginRequest(email.trim(), senha, manterConectado))
                 val sessao = Sessao(resposta.accessToken, resposta.usuario)
+                abrirFazenda(sessao.fazendaId)
                 persistir = manterConectado
                 if (manterConectado) store.salvar(sessao) else store.limpar()
                 _sessao.value = sessao
@@ -1035,9 +1093,69 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** O manejo aberto da fazenda da conta atual. */
+    private val manejoAberto
+        get() = br.com.alura.gestbov.data.ManejoAberto(
+            PrefsDaFazenda.abrir(getApplication<Application>(), PrefsDaFazenda.MANEJO)
+        )
+
+    /** Fazenda dona do que está em memória. */
+    private var fazendaAberta: String? = null
+    private var jobApagar: Job? = null
+
+    /**
+     * Chamar ANTES de publicar a sessão: nada da fazenda anterior (memória, últimos usados, envio
+     * em andamento) pode chegar à conta que está entrando. O que ela tem guardado no celular fica,
+     * separado pelo id.
+     */
+    private suspend fun abrirFazenda(fazendaId: String) {
+        jobApagar?.join()
+        if (fazendaAberta == fazendaId) return
+        if (fazendaAberta != null) {
+            listOfNotNull(jobSync, jobHistorico, jobLote, jobFicha).forEach { it.cancelAndJoin() }
+            limparMemoria()
+        }
+        PrefsDaFazenda.atual = fazendaId
+        br.com.alura.gestbov.ui.UltimosUsados.abrir(getApplication<Application>())
+        fazendaAberta = fazendaId
+    }
+
+    private fun limparMemoria() {
+        _compras.value = emptyList()
+        _comprasAtualizadas.value = false
+        _carencias.value = emptyMap()
+        _ficha.value = FichaSanitaria()
+        _protocolosManejo.value = null
+        _lote.value = EstadoLoteAplicacao()
+        _listasCadastro.value = ListasCadastro()
+        _errosAnimais.value = emptyMap()
+        _erroEnvio.value = null
+        _ultimaSincronizacao.value = null
+        prefsSync.edit().remove("ultima_sincronizacao").apply()
+        itensCache = emptyMap()
+        _itensDesatualizados.value = false
+        resolvedor.limpar()
+        synchronized(cacheFichas) { cacheFichas.clear() }
+        itensBuscadosEm = 0L
+        listasBuscadasEm = 0L
+    }
+
+    /** Uma vez, na atualização: o que era um só para o aparelho passa para a fazenda dona. */
+    private suspend fun separarPorFazenda(daSessao: String?) {
+        val dao = db.animalDao()
+        val dona = daSessao ?: dao.fazendas().singleOrNull()
+        PrefsDaFazenda.adotarAntigos(getApplication<Application>(), dona)
+        val antiga = db.sessaoPesagemDao().carregar(br.com.alura.gestbov.data.SESSAO_PESAGEM_ANTIGA) ?: return
+        // os animais do rascunho dizem de quem ele é
+        val animalId = Regex("\"animalId\":(\\d+)").find(antiga.pesagensJson)?.groupValues?.get(1)?.toLongOrNull()
+        val fazendaId = animalId?.let { dao.porId(it)?.fazendaId } ?: dona ?: return
+        db.sessaoPesagemDao().salvar(antiga.copy(id = br.com.alura.gestbov.data.idSessaoPesagem(fazendaId)))
+        db.sessaoPesagemDao().limpar(br.com.alura.gestbov.data.SESSAO_PESAGEM_ANTIGA)
+    }
+
     private fun apagarDadosLocais(fazendaId: String, salvarBackupAntes: Boolean) {
         val emAndamento = listOfNotNull(jobSync, jobHistorico, jobLote, jobFicha)
-        viewModelScope.launch {
+        jobApagar = viewModelScope.launch {
             // uma sincronização no meio regravaria os dados logo depois de apagar
             emAndamento.forEach { it.cancelAndJoin() }
             // o backup automático espera 2 s depois da última mudança: grava o estado final agora,
@@ -1055,9 +1173,11 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     db.pesagemPendenteDao().apagarDaFazenda(fazendaId)
                     db.transferenciaPendenteDao().apagarDaFazenda(fazendaId)
                     db.edicaoPendenteDao().apagarDaFazenda(fazendaId)
+                    db.mortePendenteDao().apagarDaFazenda(fazendaId)
                     db.anotacaoCampoDao().apagarDaFazenda(fazendaId)
                     db.fotoPesagemDao().apagarDaFazenda(fazendaId)
                     db.pesadoDoDiaDao().apagarDaFazenda(fazendaId)
+                    db.sessaoPesagemDao().limpar(br.com.alura.gestbov.data.idSessaoPesagem(fazendaId))
                 }
                 withContext(Dispatchers.IO) { fotos.forEach { arquivosFoto.apagar(it) } }
             } catch (e: CancellationException) {
@@ -1069,28 +1189,21 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 .remove("historico_completo_$fazendaId")
                 .remove("itens_sanitarios_$fazendaId")
                 .apply()
-            _carencias.value = emptyMap()
-            _ficha.value = FichaSanitaria()
-            resolvedor.planos = null
+            withContext(Dispatchers.IO) { PrefsDaFazenda.apagar(getApplication<Application>(), fazendaId) }
+            limparMemoria()
+            br.com.alura.gestbov.ui.UltimosUsados.abrir(getApplication<Application>())
+            fazendaAberta = null
             planosSanitarios.apagar(fazendaId)
             protocolosSanitarios.apagar(fazendaId)
-            _lote.value = EstadoLoteAplicacao()
-            itensCache = emptyMap()
-            cacheLotes = null
-            cachePastos = null
-            cacheParceiros = null
-            cacheProtocolos = null
-            synchronized(cacheFichas) { cacheFichas.clear() }
-            itensBuscadosEm = 0L
-            listasBuscadasEm = 0L
+            prefsSync.edit().remove("protocolos_manejo_$fazendaId").apply()
             prefsSync.edit()
                 .remove("lotes_nomes_$fazendaId")
                 .remove("lotes_faixas_$fazendaId")
+                .remove("lotes_vinculos_$fazendaId")
                 .remove("pastos_nomes_$fazendaId")
                 .remove("protocolos_nomes_$fazendaId")
                 .remove("protocolos_locais_$fazendaId")
                 .apply()
-            _listasCadastro.value = ListasCadastro()
         }
     }
 
@@ -1128,7 +1241,9 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         val ultima = prefsSync.getLong("login_renovado_em", 0L)
         if (!forcar && agora - ultima < RENOVAR_LOGIN_A_CADA_MS) return
         viewModelScope.launch {
+            val quem = _sessao.value?.usuario?.id
             val r = api.renovarLogin() ?: return@launch
+            if (_sessao.value?.usuario?.id != quem) return@launch // outra conta entrou enquanto isso
             _sessao.update { s -> s?.copy(token = r.token ?: s.token, expiraEm = r.expiraEm ?: s.expiraEm) }
             if (persistir) _sessao.value?.let { store.salvar(it) }
             prefsSync.edit().putLong("login_renovado_em", System.currentTimeMillis()).apply()
@@ -1136,7 +1251,10 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun atualizarUsuario(usuario: UsuarioDto) {
+    private suspend fun atualizarUsuario(usuario: UsuarioDto) {
+        // a conta pode ter mudado de fazenda no site
+        val nova = _sessao.value?.takeIf { it.usuario.id == usuario.id }?.copy(usuario = usuario) ?: return
+        abrirFazenda(nova.fazendaId)
         _sessao.update { it?.copy(usuario = usuario) }
         if (persistir) _sessao.value?.let { store.salvar(it) }
     }
@@ -1356,7 +1474,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                         // a base recusou o dado (validação): avisa o usuário e
                         // salva no aparelho para ele corrigir depois
                         Log.w(TAG, "POST /animais recusou (HTTP ${e.code()}): ${e.mensagemDaApi()}")
-                        erros += e.mensagemDaApi()
+                        erros += e.mensagemDoCadastro()
                             ?: "A base recusou o cadastro (erro ${e.code()})."
                         paraGravar += local
                     }
@@ -1412,8 +1530,10 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
      * animal. Animal que já está na base: o peso muda no celular na hora e a pesagem entra na
      * fila ([PesagemPendente]); se houver rede ela sobe em segundo plano, senão sobe na próxima
      * sincronização. Animal só no aparelho: atualiza o peso local e sobe junto com o cadastro.
+     *
+     * [quando] = o momento em que o animal foi pesado, que pode ser antes de finalizar.
      */
-    fun registrarPesagem(animal: Animal, peso: Double, onResultado: (String?) -> Unit) {
+    fun registrarPesagem(animal: Animal, peso: Double, quando: Long, onResultado: (String?) -> Unit) {
         viewModelScope.launch {
             if (peso <= 0.0 || peso > PESO_MAXIMO_KG) {
                 onResultado("Peso inválido: informe um valor entre 0 e ${PESO_MAXIMO_KG.toInt()} kg.")
@@ -1449,7 +1569,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                                 animalId = original.id,
                                 brinco = original.brinco,
                                 peso = peso,
-                                dataMillis = System.currentTimeMillis(),
+                                dataMillis = quando,
                                 chave = chave
                             )
                         )
@@ -1462,14 +1582,15 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     onResultado("Animal não encontrado neste aparelho. Atualize a lista e tente de novo.")
                     return@launch
                 }
-                lembrarPesado(fazendaId, animal.id, brinco, peso, pesagemChave)
+                lembrarPesado(fazendaId, animal.id, brinco, peso, pesagemChave, quando)
                 // toda pesagem vira registro no histórico (mesmo com o peso igual ao anterior)
                 registrarEventos(
                     listOfNotNull(
                         evento(
                             TipoEvento.PESAGEM, brinco, "Pesagem registrada",
                             "${peso.pesoTexto()} kg" +
-                                    (pesoAnterior?.let { " (antes: ${it.pesoTexto()} kg)" } ?: "")
+                                    (pesoAnterior?.let { " (antes: ${it.pesoTexto()} kg)" } ?: ""),
+                            quando
                         )
                     )
                 )
@@ -1606,7 +1727,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
      * lançar erro: a foto é opcional e nunca pode atrapalhar a pesagem.
      */
     private suspend fun lembrarPesado(
-        fazendaId: String, animalId: Long, brinco: String, peso: Double, pesagemChave: String?
+        fazendaId: String, animalId: Long, brinco: String, peso: Double, pesagemChave: String?, quando: Long
     ) {
         try {
             db.pesadoDoDiaDao().guardar(
@@ -1615,7 +1736,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     animalId = animalId,
                     brinco = brinco,
                     peso = peso,
-                    pesadoEm = System.currentTimeMillis(),
+                    pesadoEm = quando,
                     pesagemChave = pesagemChave
                 )
             )
@@ -1909,8 +2030,25 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
      * O que o [salvarEdicao] faz, em forma de suspend: devolve null se salvou, ou a mensagem de
      * erro. [sincronizarDepois] = false no "mover vários" (sincroniza uma vez só no fim).
      */
-    private suspend fun gravarEdicao(animal: Animal, sincronizarDepois: Boolean): String? {
+    private suspend fun gravarEdicao(digitado: Animal, sincronizarDepois: Boolean): String? {
         val dao = db.animalDao()
+        // o pasto é sempre o do estágio: trocou o estágio, o pasto vai junto; pasto de outro estágio não dá
+        val antesDaEdicao = dao.porId(digitado.id)
+        val mudouPasto = !antesDaEdicao?.pasto.orEmpty().trim().equals(digitado.pasto.trim(), ignoreCase = true)
+        val mudouLote = !antesDaEdicao?.lote.orEmpty().trim().equals(digitado.lote.trim(), ignoreCase = true)
+        val vinculos = _listasCadastro.value.vinculos
+        val animal = if (!mudouPasto && !mudouLote) digitado else {
+            val d = br.com.alura.gestbov.data.resolverDestino(vinculos, null, digitado.lote, digitado.pasto)
+            when {
+                d is br.com.alura.gestbov.data.DestinoNaBase.Pode ->
+                    digitado.copy(lote = d.lote ?: digitado.lote, pasto = d.pasto ?: digitado.pasto)
+                d is br.com.alura.gestbov.data.DestinoNaBase.PastoDeOutroEstagio && mudouPasto -> return d.motivo
+                else -> digitado.copy(
+                    pasto = vinculos.firstOrNull { it.lote.equals(digitado.lote.trim(), ignoreCase = true) }?.pasto
+                        ?: digitado.pasto
+                )
+            }
+        }
         val remotoId = animal.remotoId
 
         // brinco e RFID não podem repetir (nem ficar sem RFID) — vale offline e online
@@ -1947,8 +2085,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         if (!_online.value) return guardarEdicaoOffline(original, animal, patchFeito = false)
         var patchFeito = false
         try {
-            val loteId = resolvedor.lote(animal.lote)
-            val pastoId = resolvedor.pasto(animal.pasto)
+            val (loteId, pastoId) = resolvedor.loteEPasto(animal.lote, animal.pasto)
             val paiId = animal.pai?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
             val maeId = animal.matriz?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
 
@@ -2122,6 +2259,71 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             }
             excluirAnimal(animal, onResultado)
         }
+    }
+
+    /**
+     * Registra a morte (yyyy-MM-dd). Com internet vai direto para a base; sem internet, ou se ainda há
+     * algo do animal para subir, espera na fila. Nos dois casos ele some das telas na hora.
+     */
+    fun registrarMorte(animal: Animal, data: String, causa: String?, onResultado: (ResultadoMorte) -> Unit) {
+        viewModelScope.launch {
+            val remotoId = db.animalDao().porId(animal.id)?.remotoId
+            if (remotoId == null) {
+                onResultado(ResultadoMorte.Erro("Este animal ainda não está na base. Sincronize e tente de novo."))
+                return@launch
+            }
+            val morte = br.com.alura.gestbov.data.MortePendente(
+                fazendaId = animal.fazendaId, animalId = animal.id, remotoId = remotoId, brinco = animal.brinco,
+                data = data, causa = causa, chave = UUID.randomUUID().toString()
+            )
+            try {
+                val sincronizandoAgora = jobSync?.isActive == true
+                if (_online.value && !sincronizandoAgora && !envio.temPendencia(animal.id)) {
+                    try {
+                        envio.enviarMorte(morte)
+                        envio.concluirMorte(morte)
+                        _carencias.update { it - remotoId }
+                        onResultado(ResultadoMorte.Registrada)
+                        return@launch
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: HttpException) {
+                        if (e.animalJaSaiu()) {
+                            envio.concluirMorte(morte)
+                            onResultado(ResultadoMorte.Registrada)
+                            return@launch
+                        }
+                        // sessão vencida, base fora do ar: a morte espera na fila
+                        if (e.recusaDefinitiva() || e.code() == 409) {
+                            onResultado(
+                                ResultadoMorte.Erro(
+                                    if (e.cargoNaoPode()) "Seu cargo não pode registrar morte. Peça ao gerente." else e.detalheOriginal()
+                                )
+                            )
+                            return@launch
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Morte: sem conexão, vai para a fila: $e")
+                    }
+                }
+                db.mortePendenteDao().inserir(morte)
+                onResultado(ResultadoMorte.NoCelular)
+                if (_online.value) {
+                    jobSync?.join()
+                    sincronizar()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Morte: não consegui guardar: $e")
+                onResultado(ResultadoMorte.Erro("Não foi possível guardar no celular. Tente de novo."))
+            }
+        }
+    }
+
+    /** Só enquanto está na fila. false = já subiu (quem desfaz é o gerente, no site). */
+    fun desfazerMorte(animal: Animal, onResultado: (Boolean) -> Unit) {
+        viewModelScope.launch { onResultado(db.mortePendenteDao().excluirDoAnimal(animal.id) > 0) }
     }
 
     /**
@@ -2351,6 +2553,31 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
     /** Quando a lista de produtos veio da base (0 = nunca, ou invalidada por uma aplicação). */
     private var itensBuscadosEm = 0L
 
+    // ---- protocolos no manejo: ficam guardados no celular, para escolher sem internet
+    private val _protocolosManejo = MutableStateFlow<List<br.com.alura.gestbov.api.ProtocoloParaAplicar>?>(null)
+    val protocolosManejo: StateFlow<List<br.com.alura.gestbov.api.ProtocoloParaAplicar>?> = _protocolosManejo.asStateFlow()
+
+    fun carregarProtocolosManejo() {
+        val fazendaId = _sessao.value?.fazendaId ?: return
+        val chave = "protocolos_manejo_$fazendaId"
+        viewModelScope.launch {
+            fun ler(json: String?) = runCatching {
+                gson.fromJson(json, com.google.gson.JsonElement::class.java)?.paraProtocolosParaAplicar()
+            }.getOrNull()
+            if (_protocolosManejo.value == null) _protocolosManejo.value = ler(prefsSync.getString(chave, null))
+            try {
+                val json = api.listarProtocolos()
+                if (_sessao.value?.fazendaId != fazendaId) return@launch
+                _protocolosManejo.value = json.paraProtocolosParaAplicar()
+                prefsSync.edit().putString(chave, gson.toJson(json)).apply()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "GET /protocolos falhou: $e") // fica com o que já estava no celular
+            }
+        }
+    }
+
     fun carregarItensSanitarios(onResultado: (Result<List<ItemSanitario>>) -> Unit) {
         val fazendaId = _sessao.value?.fazendaId
         // buscou há menos de 5 min (e nada foi aplicado desde então): devolve da memória,
@@ -2364,6 +2591,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = try {
                 val lista = api.listarItensEstoque().paraItensSanitarios()
+                if (_sessao.value?.fazendaId != fazendaId) return@launch // saiu ou trocou de conta
                 itensBuscadosEm = System.currentTimeMillis()
                 itensCache = lista.associateBy { it.id }
                 if (fazendaId != null) salvarItensCache(fazendaId, lista)
@@ -2514,17 +2742,25 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
             var salvos = 0
             // sem internet (ou rede que caiu no meio): o resto vai para a fila do aparelho
             var semRede = !_online.value
+            val aplicacao = listOf(data, dados.item.id, dados.dosePorAnimal, observacao).joinToString("|")
+            // aplicado (ou salvo na fila): sai da lista guardada na hora, para não voltar se o app fechar
+            suspend fun marcar(a: Animal) = withContext(Dispatchers.IO) { manejoAberto.marcarAplicado(a.rfid, a.brinco) }
             for (animal in animais) {
                 val remotoId = animal.remotoId
-                // um código por aplicação: vai junto no envio e na fila, para não duplicar
-                val chave = novaChaveAplicacao()
+                // um código por aplicação, o mesmo em todo reenvio: vai junto no envio e na fila, para não duplicar
+                val chave = withContext(Dispatchers.IO) { manejoAberto.chaveDe(animal.id, aplicacao) }
                 if (remotoId == null || semRede) {
                     // offline, ou animal que ainda só existe no aparelho: guarda e sobe depois
-                    if (guardarAplicacao(animal, dados, observacao, agora, chave, talvezEnviada = false)) salvos++
+                    if (guardarAplicacao(animal, dados, observacao, agora, chave, talvezEnviada = false)) { salvos++; marcar(animal) }
                     else falhas += FalhaAplicacao(animal.id, animal.brinco, "Não foi possível salvar no aparelho.")
                 } else {
                     try {
-                        api.criarAplicacao(
+                        if (dados.protocolo != null) {
+                            val resposta = api.aplicarProtocolo(
+                                remotoId, br.com.alura.gestbov.api.AplicarProtocoloRequest(dados.protocolo.id, data), chave
+                            ).garantirSucesso()
+                            resposta.body()?.carenciaDoAnimal()?.let { estimarCarencia(remotoId, it) }
+                        } else api.criarAplicacao(
                             remotoId,
                             CriarAplicacaoRequest(
                                 dados.item.id, dados.dosePorAnimal, data,
@@ -2533,14 +2769,16 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                             chave
                         ).garantirSucesso()
                         feitos++
+                        marcar(animal)
                         registrarEventos(
                             listOfNotNull(
                                 evento(
                                     TipoEvento.APLICACAO, animal.brinco,
-                                    "Aplicação de ${dados.item.nome}",
+                                    dados.titulo,
                                     listOfNotNull(
-                                        "${dados.dosePorAnimal.pesoTexto()} ${dados.item.unidadeAplicacao}".trim(),
-                                        dados.via,
+                                        dados.protocolo?.produtos
+                                            ?: "${dados.dosePorAnimal.pesoTexto()} ${dados.item.unidadeAplicacao}".trim(),
+                                        dados.via.takeIf { it.isNotBlank() },
                                         dados.loteProduto?.let { "Lote do produto $it" }
                                     ).joinToString(" · ")
                                 )
@@ -2563,13 +2801,19 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                         // Este pode ter chegado na base sem a resposta voltar: fica marcado
                         // para conferir antes de reenviar.
                         semRede = true
-                        if (guardarAplicacao(animal, dados, observacao, agora, chave, talvezEnviada = true)) salvos++
+                        if (guardarAplicacao(animal, dados, observacao, agora, chave, talvezEnviada = true)) { salvos++; marcar(animal) }
                         else falhas += FalhaAplicacao(animal.id, animal.brinco, "Sem conexão com a base.")
                     }
                 }
                 _lote.value = _lote.value.copy(feitos = feitos, salvos = salvos, falhas = falhas.toList())
             }
             itensBuscadosEm = 0L // saldo dos produtos mudou na base
+            // a tela também limpa, mas com o celular bloqueado ela só faria isso ao voltar
+            if (falhas.isEmpty()) {
+                withContext(Dispatchers.IO) { manejoAberto.terminar() }
+                PrefsDaFazenda.abrir(getApplication<Application>(), PrefsDaFazenda.OPERACOES)
+                    .edit().putInt("manejo_quantidade", 0).apply()
+            }
             _lote.value = EstadoLoteAplicacao(
                 aplicando = false,
                 concluido = true,
@@ -2597,6 +2841,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         val fazendaId = _sessao.value?.fazendaId ?: return false
         val (quandoEvento, comHora) = quandoDaAplicacao(quando)
         return try {
+            // mesma chave na fila = é a mesma aplicação, já guardada
+            if (db.aplicacaoPendenteDao().listar(fazendaId).any { it.chave == chave }) return true
             db.aplicacaoPendenteDao().inserir(
                 AplicacaoPendente(
                     fazendaId = fazendaId,
@@ -2615,9 +2861,10 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 listOfNotNull(
                     evento(
                         TipoEvento.APLICACAO, animal.brinco,
-                        "Aplicação de ${dados.item.nome}",
+                        dados.titulo,
                         listOfNotNull(
-                            "${dados.dosePorAnimal.pesoTexto()} ${dados.item.unidadeAplicacao}".trim(),
+                            dados.protocolo?.produtos
+                                ?: "${dados.dosePorAnimal.pesoTexto()} ${dados.item.unidadeAplicacao}".trim(),
                             dados.via.takeIf { it.isNotBlank() },
                             dados.loteProduto?.let { "Lote do produto $it" },
                             "aguardando envio"
@@ -2632,7 +2879,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 val fim = Calendar.getInstance().apply { timeInMillis = quando; add(Calendar.DAY_OF_YEAR, dias) }
                 estimarCarencia(remotoId, fim.timeInMillis.paraDataApi())
             }
-            descontarSaldoCache(fazendaId, dados.item.id, dados.dosePorAnimal)
+            if (dados.protocolo == null) descontarSaldoCache(fazendaId, dados.item.id, dados.dosePorAnimal)
+            else dados.protocolo.itens.forEach { i -> i.dose?.let { descontarSaldoCache(fazendaId, i.itemId, it) } }
             true
         } catch (e: CancellationException) {
             throw e
@@ -2699,6 +2947,8 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                 enviarTransferenciasPendentes(fazendaId)
                 runCatching { enviarAnotacoesPendentes(fazendaId) }
                     .onFailure { if (it is CancellationException) throw it }
+                runCatching { envio.mortes.enviar(fazendaId) }
+                    .onFailure { if (it is CancellationException) throw it }
                 sincronizarHistorico(remotos)
                 // tudo o que ainda está só no celular (animal com erro já tem o aviso dele)
                 val aguardando = listOf(
@@ -2708,6 +2958,7 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
                     db.aplicacaoPendenteDao().contar(fazendaId).first() to ("aplicação" to "aplicações"),
                     db.pesagemPendenteDao().contar(fazendaId).first() to ("pesagem" to "pesagens"),
                     db.edicaoPendenteDao().contar(fazendaId).first() to ("edição" to "edições"),
+                    db.mortePendenteDao().contar(fazendaId).first() to ("morte" to "mortes"),
                     db.transferenciaPendenteDao().contar(fazendaId).first() to
                             ("troca de lote/pasto" to "trocas de lote/pasto"),
                     db.anotacaoCampoDao().contarPendentes(fazendaId).first() to ("anotação" to "anotações")
@@ -2840,10 +3091,15 @@ class GestBovViewModel(app: Application) : AndroidViewModel(app) {
         AvisosApp.agendar(ctx)
         // fazenda da sessão: a conferência periódica (app fechado) sabe de quem são os dados
         viewModelScope.launch {
+            _pronto.first { it } // antes disso a sessão é null só porque ainda não foi lida
             _sessao.map { it?.fazendaId }.distinctUntilChanged().collect { AvisosApp.definirFazenda(ctx, it) }
         }
         // desde quando há registros só no celular (para o aviso de "dados parados")
         viewModelScope.launch {
+            // as contagens começam em 0 até o banco responder: sem a espera, cada abertura do app
+            // zerava o "desde quando" e o aviso de dados parados nunca saía
+            _pronto.first { it }
+            kotlinx.coroutines.delay(5_000)
             combine(pendentes, pendentesFotos) { p, f -> p + f }
                 .collect { AvisosApp.pendentesMudaram(ctx, it) }
         }

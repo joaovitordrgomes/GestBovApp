@@ -80,6 +80,9 @@ class BastaoBluetooth(
     )
     val leituras: SharedFlow<String> = _leituras.asSharedFlow()
 
+    /** O que o aparelho manda, sem filtro, para a tela "Testar aparelho". */
+    val captura = CapturaAparelho(TipoAparelho.BASTAO)
+
     private var job: Job? = null
 
     @Volatile
@@ -105,6 +108,16 @@ class BastaoBluetooth(
             // o bastão primeiro (nome costuma ter RS420 / Allflex)
             .sortedWith(compareByDescending<DispositivoPareado> { pareceBastao(it.nome) }
                 .thenBy { it.nome.lowercase() })
+    }
+
+    /** O aparelho escolhido só tem Bluetooth de baixa energia (BLE), que o app ainda não usa. */
+    @SuppressLint("MissingPermission")
+    fun salvoSoBle(): Boolean {
+        val endereco = enderecoSalvo ?: return false
+        if (!temPermissao()) return false
+        return runCatching {
+            adapter?.getRemoteDevice(endereco)?.type == BluetoothDevice.DEVICE_TYPE_LE
+        }.getOrDefault(false)
     }
 
     /** Reconecta ao último bastão usado, se houver (chamado ao entrar no app). */
@@ -176,6 +189,7 @@ class BastaoBluetooth(
                 if (!isActive) break
                 tentativas = 0
                 leitor.limpar()
+                captura.novaConexao()
                 publicar(EstadoBastao(StatusBastao.CONECTADO, nome))
                 Log.i(TAG, "conectado a $nome")
 
@@ -184,6 +198,7 @@ class BastaoBluetooth(
                 while (isActive) {
                     val n = entrada.read(buffer) // bloqueia até chegar algo
                     if (n < 0) throw IOException("fim do fluxo")
+                    captura.receber(buffer, n)
                     for (linha in leitor.alimentar(buffer, n)) {
                         val codigo = extrairCodigoRfid(linha) ?: continue
                         _ultimaComunicacao.value = System.currentTimeMillis()

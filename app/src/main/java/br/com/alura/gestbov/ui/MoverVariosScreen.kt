@@ -139,7 +139,9 @@ fun MoverVariosScreen(
     ) -> Unit = { _, _, _ -> },
     /** Brinco lido na tela inicial: entra sozinho ao abrir (uma vez). */
     codigoInicial: String? = null,
-    onCodigoInicialUsado: () -> Unit = {}
+    onCodigoInicialUsado: () -> Unit = {},
+    /** Pasto de cada estágio: só aparecem os pastos em que os animais podem ficar. */
+    vinculos: List<br.com.alura.gestbov.data.VinculoPasto> = emptyList()
 ) {
     val snackbar = remember { SnackbarHostState() }
     // o resultado na tela é de um "Desfazer" (muda os textos e esconde o Desfazer/Tentar de novo)
@@ -469,7 +471,12 @@ fun MoverVariosScreen(
                 pasto = pasto,
                 soConferidos = soConferidos,
                 online = online,
-                onLote = { lote = it },
+                vinculos = vinculos,
+                onLote = { novo ->
+                    lote = novo
+                    val p = pasto
+                    if (novo != null && p != null && !br.com.alura.gestbov.data.pastoServe(vinculos, listOf(novo), p)) pasto = null
+                },
                 onPasto = { pasto = it },
                 onSoConferidos = { soConferidos = it },
                 onConfirmar = { executar(selecao.paraMover(soConferidos)) },
@@ -971,6 +978,7 @@ private fun EscolherDestino(
     pasto: String?,
     soConferidos: Boolean,
     online: Boolean,
+    vinculos: List<br.com.alura.gestbov.data.VinculoPasto>,
     onLote: (String?) -> Unit,
     onPasto: (String?) -> Unit,
     onSoConferidos: (Boolean) -> Unit,
@@ -984,6 +992,11 @@ private fun EscolherDestino(
     val aMover = lista.size - jaEstao
     val origem = selecao.origem
     val fora = selecao.qtdForaDoGrupo
+    // na base o pasto é sempre o do estágio
+    val pastosQueServem = remember(nomesPastos, vinculos, lote, lista) {
+        val lotes = lote?.let { listOf(it) } ?: lista.map { it.lote.trim() }.distinct()
+        nomesPastos.filter { br.com.alura.gestbov.data.pastoServe(vinculos, lotes, it) }
+    }
     // quantos animais cada lote/pasto tem hoje
     val porLote = remember(rebanho) { rebanho.groupingBy { it.lote.trim().lowercase() }.eachCount() }
     val porPasto = remember(rebanho) { rebanho.groupingBy { it.pasto.trim().lowercase() }.eachCount() }
@@ -1044,7 +1057,18 @@ private fun EscolherDestino(
 
         item { TituloSecao("Pasto de destino", Modifier.padding(top = 12.dp)) }
         item { OpcaoDestino("Não mudar o pasto", null, pasto == null) { onPasto(null) } }
-        items(nomesPastos.comUltimoNoTopo(UltimosUsados.pasto), key = { "p_" + it.lowercase() }) { nome ->
+        if (nomesPastos.isNotEmpty() && pastosQueServem.size < nomesPastos.size) {
+            item {
+                Text(
+                    when {
+                        pastosQueServem.isEmpty() -> "Os animais são de estágios diferentes. Escolha o estágio: o pasto vai junto."
+                        else -> "Só os pastos deste estágio. Para outro pasto, escolha o estágio que fica nele."
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = TextSecondary
+                )
+            }
+        }
+        items(pastosQueServem.comUltimoNoTopo(UltimosUsados.pasto), key = { "p_" + it.lowercase() }) { nome ->
             OpcaoDestino(
                 nome,
                 detalheComUltimo(porPasto[nome.trim().lowercase()] ?: 0, ehUltimoUsado(nome, UltimosUsados.pasto)),

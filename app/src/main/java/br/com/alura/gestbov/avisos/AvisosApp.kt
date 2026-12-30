@@ -75,14 +75,10 @@ object AvisosApp {
     /** Fazenda da sessão aberta (null = saiu da conta: nada é avisado). */
     fun definirFazenda(ctx: Context, fazendaId: String?) {
         val p = prefs(ctx)
-        if (fazendaId == null) {
-            p.edit().remove("fazenda").remove("pendentes_desde").apply()
-            cancelar(ctx, ID_PARADOS)
-            cancelar(ctx, ID_CARENCIA)
-            cancelar(ctx, ID_PESAGEM_ABERTA)
-        } else {
-            p.edit().putString("fazenda", fazendaId).apply()
-        }
+        if (fazendaId != null && p.getString("fazenda", null) == fazendaId) return
+        // saiu ou trocou de conta: os avisos na barra e as contagens eram da fazenda anterior
+        p.edit().remove("pendentes_desde").remove("recusas_nao_vistas").putString("fazenda", fazendaId).apply()
+        listOf(ID_PARADOS, ID_RECUSAS, ID_CARENCIA, ID_PESAGEM_ABERTA).forEach { cancelar(ctx, it) }
     }
 
     // ---------------------------------------------------------- dados parados
@@ -132,8 +128,8 @@ object AvisosApp {
      * Pesagens que estão na lista da tela e ninguém finalizou: só existem no rascunho do celular, e
      * por isso não entram na conta de [contarPendentes]. Avisa uma vez por pesagem parada.
      */
-    suspend fun verificarPesagemAberta(ctx: Context, db: AppDatabase) {
-        val sessao = db.sessaoPesagemDao().carregar()
+    suspend fun verificarPesagemAberta(ctx: Context, db: AppDatabase, fazendaId: String) {
+        val sessao = db.sessaoPesagemDao().carregar(br.com.alura.gestbov.data.idSessaoPesagem(fazendaId))
         val n = sessao?.let {
             runCatching { gson.fromJson(it.pesagensJson, com.google.gson.JsonArray::class.java).size() }.getOrNull()
         } ?: 0
@@ -162,6 +158,7 @@ object AvisosApp {
                 db.pesagemPendenteDao().contar(fazendaId).first() +
                 db.transferenciaPendenteDao().contar(fazendaId).first() +
                 db.edicaoPendenteDao().contar(fazendaId).first() +
+                db.mortePendenteDao().contar(fazendaId).first() +
                 db.anotacaoCampoDao().contarPendentes(fazendaId).first() +
                 db.fotoPesagemDao().contarPendentes(fazendaId).first()
 
@@ -312,7 +309,7 @@ class AvisosWorker(contexto: Context, parametros: WorkerParameters) : CoroutineW
         val fazendaId = AvisosApp.fazendaAtual(ctx) ?: return Result.success()
         val db = AppDatabase.get(ctx)
         try {
-            AvisosApp.verificarPesagemAberta(ctx, db)
+            AvisosApp.verificarPesagemAberta(ctx, db, fazendaId)
             AvisosApp.verificarParados(ctx, db, fazendaId)
             AvisosApp.verificarCarencias(ctx, db, fazendaId)
         } catch (e: CancellationException) {

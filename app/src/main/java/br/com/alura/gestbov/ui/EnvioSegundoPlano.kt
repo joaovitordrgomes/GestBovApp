@@ -185,6 +185,7 @@ class EnvioPendentesWorker(
                 db.pesagemPendenteDao().contar(fazendaId).first() +
                 db.transferenciaPendenteDao().contar(fazendaId).first() +
                 db.edicaoPendenteDao().contar(fazendaId).first() +
+                db.mortePendenteDao().contar(fazendaId).first() +
                 db.anotacaoCampoDao().contarPendentes(fazendaId).first()
 
     private companion object {

@@ -42,7 +42,9 @@ class BackupPendentes(contexto: Context) {
         /** Edições pela ficha na fila. */
         val edicoes: List<EdicaoPendente>? = null,
         /** Animais da base com edição na fila: a edição só existe na versão do celular deles. */
-        val animaisEditados: List<Animal>? = null
+        val animaisEditados: List<Animal>? = null,
+        /** Mortes na fila. */
+        val mortes: List<MortePendente>? = null
     )
 
     private fun nomeArquivo(fazendaId: String) = "gestbov-pendentes-${fazendaId.take(8)}.json"

@@ -11,9 +11,13 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface AnimalDao {
 
-    /** Ordena por tamanho e depois alfabeticamente: 2, 10, 100 (e não 10, 100, 2). */
+    /**
+     * Ordena por tamanho e depois alfabeticamente: 2, 10, 100 (e não 10, 100, 2). Animal com a morte
+     * na fila ([MortePendente]) não aparece em tela nenhuma.
+     */
     @Query(
         "SELECT * FROM animais WHERE fazendaId = :fazendaId " +
+            "AND id NOT IN (SELECT animalId FROM mortes_pendentes) " +
             "ORDER BY LENGTH(brinco), brinco COLLATE NOCASE"
     )
     fun observar(fazendaId: String): Flow<List<Animal>>
@@ -42,6 +46,10 @@ interface AnimalDao {
     /** Snapshot da lista da fazenda (a flow é para a tela; esta é para a sincronia). */
     @Query("SELECT * FROM animais WHERE fazendaId = :fazendaId")
     suspend fun listar(fazendaId: String): List<Animal>
+
+    /** Fazendas com animais neste celular. */
+    @Query("SELECT DISTINCT fazendaId FROM animais")
+    suspend fun fazendas(): List<String>
 
     @Query("SELECT * FROM animais WHERE id = :id")
     suspend fun porId(id: Long): Animal?

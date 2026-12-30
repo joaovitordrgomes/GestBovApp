@@ -32,7 +32,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import br.com.alura.gestbov.ui.theme.AccentIcon
 import br.com.alura.gestbov.ui.theme.AccentText
@@ -130,7 +133,7 @@ fun AparenciaDialog(
                 // ---- avançado
                 LinhaExpandir(
                     titulo = "Avançado",
-                    resumo = "Contraste, envio, avisos, ajuda, peso de abate, backup e conta",
+                    resumo = "Contraste, envio, avisos, ajuda, peso de saída, backup e conta",
                     aberto = avancadoAberto,
                     onMudar = { avancadoAberto = it }
                 )
@@ -315,29 +318,7 @@ private fun OpcoesAvancadas(
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
-        Text("Peso de saída (abate)", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-        Text(
-            text = "A ficha do animal usa este peso para prever quando ele fica pronto para o abate.",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(vertical = 4.dp)
-        ) {
-            androidx.compose.material3.OutlinedButton(
-                onClick = { Aparencia.definirPesoAbate(Aparencia.pesoAbateKg - 10) },
-                enabled = Aparencia.pesoAbateKg > Aparencia.PESO_ABATE_MINIMO,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("− 10", color = AccentText) }
-            Text("${Aparencia.pesoAbateKg} kg", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            androidx.compose.material3.OutlinedButton(
-                onClick = { Aparencia.definirPesoAbate(Aparencia.pesoAbateKg + 10) },
-                enabled = Aparencia.pesoAbateKg < Aparencia.PESO_ABATE_MAXIMO,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("+ 10", color = AccentText) }
-        }
+        PesoDeSaida()
 
         if (podeVerComoCampo) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
@@ -399,5 +380,61 @@ internal fun OpcaoTexto(rotulo: String, selecionado: Boolean, aoEscolher: () -> 
         )
         Spacer(Modifier.width(12.dp))
         Text(text = rotulo, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+    }
+}
+
+/** Só os algarismos do que foi digitado, sem zero na frente. 5 casas já passam de qualquer boi. */
+internal fun pesoSaidaDigitado(texto: String): String =
+    texto.filter { it in '0'..'9' }.trimStart('0').take(5)
+
+/** Peso de saída: dá para digitar ou ajustar de 10 em 10. */
+@Composable
+private fun PesoDeSaida() {
+    val foco = androidx.compose.ui.platform.LocalFocusManager.current
+    var texto by remember { mutableStateOf(Aparencia.pesoSaidaKg.toString()) }
+    fun definir(kg: Int) {
+        Aparencia.definirPesoSaida(kg)
+        texto = Aparencia.pesoSaidaKg.toString()
+    }
+    // Só vale ao terminar: apagando "1350" para trocar, o "1" do caminho não pode ficar.
+    // Vazio volta para o último peso.
+    fun digitado(): Int = texto.toIntOrNull() ?: Aparencia.pesoSaidaKg
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { definir(digitado()) } }
+    Text("Peso de saída (kg)", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+    Text(
+        text = "A ficha do animal usa este peso para prever quando ele fica pronto para sair.",
+        style = MaterialTheme.typography.bodySmall,
+        color = TextSecondary
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(vertical = 4.dp)
+    ) {
+        androidx.compose.material3.OutlinedButton(
+            onClick = { definir(digitado() - 10) },
+            enabled = digitado() > 10,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) { Text("− 10", color = AccentText) }
+        androidx.compose.material3.OutlinedTextField(
+            value = texto,
+            onValueChange = { texto = pesoSaidaDigitado(it) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { foco.clearFocus() }),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { if (!it.isFocused) definir(digitado()) }
+                .semantics { contentDescription = "Peso de saída em quilos" }
+        )
+        androidx.compose.material3.OutlinedButton(
+            onClick = { definir(digitado() + 10) },
+            enabled = digitado() <= 99_989,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) { Text("+ 10", color = AccentText) }
     }
 }

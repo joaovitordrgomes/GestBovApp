@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Animal::class, Lote::class, Evento::class, Fornecedor::class,
         AplicacaoPendente::class, PesagemPendente::class, SessaoPesagemEntity::class,
         AnotacaoCampo::class, TransferenciaPendente::class, EdicaoPendente::class,
-        FotoPesagem::class, PesadoDoDia::class
+        FotoPesagem::class, PesadoDoDia::class, MortePendente::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,6 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun edicaoPendenteDao(): EdicaoPendenteDao
     abstract fun fotoPesagemDao(): FotoPesagemDao
     abstract fun pesadoDoDiaDao(): PesadoDoDiaDao
+    abstract fun mortePendenteDao(): MortePendenteDao
 
     companion object {
         @Volatile
@@ -402,6 +403,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v24 -> v25: fila de mortes registradas sem internet. Só cria tabela nova. */
+        internal val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `mortes_pendentes` (" +
+                            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                            "`fazendaId` TEXT NOT NULL, `animalId` INTEGER NOT NULL, " +
+                            "`remotoId` TEXT NOT NULL, `brinco` TEXT NOT NULL, `data` TEXT NOT NULL, " +
+                            "`causa` TEXT, `chave` TEXT NOT NULL, `criadoEm` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_mortes_pendentes_fazendaId` " +
+                            "ON `mortes_pendentes` (`fazendaId`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_mortes_pendentes_animalId` " +
+                            "ON `mortes_pendentes` (`animalId`)"
+                )
+            }
+        }
+
         /** Todas as migrações, em ordem (o teste de migração usa a mesma lista do app). */
         internal val MIGRACOES: Array<Migration> by lazy {
             arrayOf(
@@ -410,7 +432,7 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
                 MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
                 MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
-                MIGRATION_23_24
+                MIGRATION_23_24, MIGRATION_24_25
             )
         }
 

@@ -271,7 +271,11 @@ class EnvioPendentes(
             dao = db.aplicacaoPendenteDao(),
             buscarAnimal = { db.animalDao().porId(it) },
             enviador = { remotoId, p ->
-                api.criarAplicacao(
+                val protocoloId = br.com.alura.gestbov.api.protocoloDoItem(p.itemId)
+                if (protocoloId != null) api.aplicarProtocolo(
+                    remotoId, br.com.alura.gestbov.api.AplicarProtocoloRequest(protocoloId, p.dataMillis.paraDataApi()), p.chave
+                ).garantirSucesso()
+                else api.criarAplicacao(
                     remotoId,
                     CriarAplicacaoRequest(
                         p.itemId, p.dose, p.dataMillis.paraDataApi(),
@@ -294,13 +298,19 @@ class EnvioPendentes(
             dao = db.transferenciaPendenteDao(),
             buscarAnimal = { db.animalDao().porId(it) },
             enviador = EnviadorTransferencia { remotoId, lote, pasto ->
-                val loteId = lote?.let { resolvedor.lote(it) }
-                val pastoId = pasto?.let { resolvedor.pasto(it) }
+                // só o pasto: o lote em que o animal está na base diz se dá
+                val loteAtual = if (lote == null) loteNaBase(remotoId) else null
+                val destino = resolvedor.destino(loteAtual, lote, pasto)
+                val pode = destino as? br.com.alura.gestbov.data.DestinoNaBase.Pode
+                val loteId = (if (pode != null) pode.lote else lote)?.let { resolvedor.lote(it) }
                 if (loteId != null) {
                     api.transferirLote(TransferirLoteRequest(listOf(remotoId), loteId)).garantirSucesso()
                 }
-                // o pasto escolhido vem depois, porque a troca de estágio põe o pasto do estágio novo.
-                // PATCH só com ele: não desfaz o que alguém tenha editado no site nesse meio tempo
+                if (destino is br.com.alura.gestbov.data.DestinoNaBase.PastoDeOutroEstagio) throw RecusaLocal(
+                    (if (loteId != null) "o estágio foi trocado, mas o pasto não: " else "") + destino.motivo
+                )
+                // o pasto só vai sozinho quando o lote não tem pasto (com pasto, a base usa o do lote)
+                val pastoId = pasto?.takeIf { pode?.pastoAvulso == true }?.let { resolvedor.pasto(it) }
                 if (pastoId != null) try {
                     api.atualizarAnimal(remotoId, AtualizarAnimalRequest(pastoId = pastoId)).garantirSucesso()
                 } catch (e: HttpException) {
@@ -332,8 +342,7 @@ class EnvioPendentes(
             dao = db.edicaoPendenteDao(),
             buscarAnimal = { db.animalDao().porId(it) },
             enviador = EnviadorEdicao { remotoId, animal, categoriaAlterada ->
-                val loteId = resolvedor.lote(animal.lote)
-                val pastoId = resolvedor.pasto(animal.pasto)
+                val (loteId, pastoId) = resolvedor.loteEPasto(animal.lote, animal.pasto)
                 val paiId = animal.pai?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
                 val maeId = animal.matriz?.takeIf { it.isNotBlank() }?.let { resolvedor.idPorCodigo(it) }
                 api.atualizarAnimal(
@@ -356,8 +365,58 @@ class EnvioPendentes(
         )
     }
 
+    val mortes by lazy {
+        br.com.alura.gestbov.data.FilaMortes(
+            dao = db.mortePendenteDao(),
+            buscarAnimal = { db.animalDao().porId(it) },
+            temPendencia = { temPendencia(it) },
+            enviador = { enviarMorte(it) },
+            aoConcluir = { concluirMorte(it) },
+            aoRecusar = { m, motivo ->
+                aoRecusarRegistro("Morte do brinco ${m.brinco}")
+                registrar(
+                    listOf(
+                        evento(
+                            m.fazendaId, TipoEvento.SAIDA, m.brinco, "Morte NÃO registrada na base",
+                            "A base recusou ($motivo). O animal voltou para o rebanho do celular."
+                        )
+                    )
+                )
+            }
+        )
+    }
+
+    /** Ainda há algo deste animal para subir? A base não aceita depois da morte. */
+    suspend fun temPendencia(animalId: Long): Boolean {
+        val fazendaId = db.animalDao().porId(animalId)?.fazendaId ?: return false
+        return db.pesagemPendenteDao().listar(fazendaId).any { it.animalId == animalId } ||
+                db.aplicacaoPendenteDao().listar(fazendaId).any { it.animalId == animalId } ||
+                db.transferenciaPendenteDao().doAnimal(animalId) != null ||
+                db.edicaoPendenteDao().doAnimal(animalId) != null
+    }
+
+    suspend fun enviarMorte(m: br.com.alura.gestbov.data.MortePendente) {
+        api.registrarSaida(
+            m.remotoId, br.com.alura.gestbov.api.RegistrarSaidaRequest("morto", m.data, m.causa), m.chave
+        ).garantirSucesso()
+    }
+
+    /** A base gravou: o animal sai do celular, e a morte fica no histórico. */
+    suspend fun concluirMorte(m: br.com.alura.gestbov.data.MortePendente) {
+        db.withTransaction {
+            db.animalDao().porId(m.animalId)?.let { db.animalDao().excluir(it) }
+            db.mortePendenteDao().excluirDoAnimal(m.animalId)
+        }
+        val hoje = System.currentTimeMillis().paraDataApi() == m.data
+        val base = evento(m.fazendaId, TipoEvento.SAIDA, m.brinco, "Morte registrada", m.causa?.let { "Causa: $it" })
+        registrar(
+            listOf(if (hoje) base else base.copy(dataHora = m.data.deDataParaMillis() ?: base.dataHora, comHora = false))
+        )
+    }
+
     /**
-     * Sobe tudo o que está na fila, na ordem: aplicações, pesagens, edições, transferências, anotações.
+     * Sobe tudo o que está na fila, na ordem: aplicações, pesagens, edições, transferências, anotações
+     * e, por último, mortes.
      * Cada fila para sozinha se faltar rede; uma não trava as outras.
      */
     suspend fun enviarTudo(fazendaId: String) {
@@ -366,6 +425,7 @@ class EnvioPendentes(
         tentar("edições") { edicoes.enviar(fazendaId) }
         tentar("transferências") { transferencias.enviar(fazendaId) }
         tentar("anotações") { avisarAnotacoesRecusadas(anotacoes.enviar(fazendaId)) }
+        tentar("mortes") { mortes.enviar(fazendaId) }
     }
 
     /** Anotações que a base recusou nesta rodada viram notificação. */
@@ -383,6 +443,13 @@ class EnvioPendentes(
         } catch (e: Exception) {
             Log.w(TAG, "Envio de $nome falhou: $e")
         }
+    }
+
+    /** Nome do lote em que o animal está na base agora. */
+    private suspend fun loteNaBase(remotoId: String): String? {
+        val o = api.detalheAnimal(remotoId).takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val dados = o.get("animal")?.takeIf { it.isJsonObject }?.asJsonObject ?: o
+        return dados.get("lote_nome")?.takeIf { it.isJsonPrimitive }?.asString
     }
 
     private suspend fun registrarRecusaAplicacao(p: AplicacaoPendente, motivo: String) {

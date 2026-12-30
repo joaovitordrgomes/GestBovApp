@@ -135,12 +135,14 @@ class TransferenciasEmLote(
     val fila: FilaTransferencias,
     /** "Transferência de lote/pasto" no histórico de cada animal (mesmo texto da edição). */
     private val eventosDaEdicao: (antes: Animal?, depois: Animal) -> List<Evento>,
-    private val registrarEventos: suspend (List<Evento>) -> Unit
+    private val registrarEventos: suspend (List<Evento>) -> Unit,
+    /** Em que lote e pasto o animal fica de verdade na base (o pasto é sempre o do lote). */
+    private val resolver: (Animal, DestinoMover) -> br.com.alura.gestbov.data.DestinoNaBase
 ) {
     /** Leva todos os [animais] para o [destino]. Não usa a rede: o envio é da [fila]. */
     suspend fun mover(
         animais: List<Animal>,
-        destino: DestinoMover,
+        escolhido: DestinoMover,
         aoAndar: (feitos: Int, total: Int) -> Unit
     ): ResultadoMoverVarios {
         val dao = db.animalDao()
@@ -151,8 +153,13 @@ class TransferenciasEmLote(
         animais.forEachIndexed { i, lido ->
             // cadastro atual (a sincronização pode ter mudado o animal desde a leitura)
             val atual = dao.porId(lido.id)
+            val naBase = atual?.let { resolver(it, escolhido) }
+            val destino = (naBase as? br.com.alura.gestbov.data.DestinoNaBase.Pode)
+                ?.let { DestinoMover(it.lote, it.pasto) } ?: escolhido
             when {
                 atual == null -> falhas += FalhaMover(lido, "O animal não está mais no aparelho.")
+                naBase is br.com.alura.gestbov.data.DestinoNaBase.PastoDeOutroEstagio ->
+                    falhas += FalhaMover(atual, naBase.motivo)
                 atual.jaEstaNoDestino(destino) -> jaEstavam += atual
                 else -> {
                     val novo = atual.comDestino(destino)

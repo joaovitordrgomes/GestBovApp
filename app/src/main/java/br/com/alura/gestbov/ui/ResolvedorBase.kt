@@ -117,6 +117,13 @@ import java.time.OffsetDateTime
 import kotlinx.coroutines.flow.first
 
 
+/** Lotes ativos com o pasto de cada um. */
+internal fun List<LoteDto>.vinculos(): List<br.com.alura.gestbov.data.VinculoPasto> =
+    filter { it.ativo != false }.mapNotNull { l ->
+        l.nome?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { br.com.alura.gestbov.data.VinculoPasto(it, l.estagio, l.pastoNome?.trim()?.takeIf { p -> p.isNotEmpty() }) }
+    }
+
 /**
  * Nome -> id na base (lote, pasto, fornecedor, protocolo) e código -> id do animal, com as
  * listas guardadas em memória. Lote, pasto e fornecedor que não existem são criados (mesmo
@@ -169,6 +176,26 @@ class ResolvedorBase(private val api: GestBovApi) {
         pastos = api.listarPastos()
         return pastos?.firstOrNull { it.nome.equals(alvo, ignoreCase = true) }?.id
             ?: throw RecusaLocal("o pasto \"$alvo\" não pôde ser criado na base. Confira o nome do pasto e tente de novo.")
+    }
+
+    /** Em que lote e pasto o animal fica. "Não pode" confere a lista de novo: ela pode estar velha. */
+    suspend fun destino(loteAtual: String?, lote: String?, pasto: String?): br.com.alura.gestbov.data.DestinoNaBase {
+        val guardada = lotes
+        val lista = guardada ?: api.listarLotes().also { lotes = it }
+        val r = br.com.alura.gestbov.data.resolverDestino(lista.vinculos(), loteAtual, lote, pasto)
+        if (guardada == null || r is br.com.alura.gestbov.data.DestinoNaBase.Pode) return r
+        val nova = api.listarLotes().also { lotes = it }
+        return br.com.alura.gestbov.data.resolverDestino(nova.vinculos(), loteAtual, lote, pasto)
+    }
+
+    /**
+     * Ids de lote e pasto para o cadastro e a edição. O pasto só vai quando o lote não tem um: com
+     * pasto no lote, a base usa sempre o dele.
+     */
+    suspend fun loteEPasto(lote: String, pasto: String): Pair<String?, String?> {
+        val r = destino(null, lote, pasto) as? br.com.alura.gestbov.data.DestinoNaBase.Pode
+            ?: return lote(lote) to null
+        return r.lote?.let { lote(it) } to (if (r.pastoAvulso) pasto(pasto) else null)
     }
 
     /** Nome do fornecedor -> id na base. Se não existir, cria (mesmo caminho do site). */

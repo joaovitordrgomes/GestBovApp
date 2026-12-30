@@ -115,7 +115,7 @@ enum class TopicoAjuda(val titulo: String, val passos: List<String>) {
         "Manejo sanitário",
         listOf(
             "Se quiser conferir um estágio inteiro, escolha o estágio primeiro. O app mostra quantos já foram aplicados e quais faltam. Sem estágio, o manejo é avulso.",
-            "Escolha o produto do estoque e informe a dose por animal. Vale para todos os animais desta aplicação.",
+            "Escolha o produto do estoque e informe a dose por animal, ou escolha um protocolo, que já traz os produtos e as doses. Vale para todos os animais desta aplicação.",
             "Toque em Pronto, começar a ler e passe o bastão nos brincos (ou digite o brinco e toque em Adicionar).",
             "O app bloqueia animal de outro estágio, para você não aplicar errado. Animal em carência entra com um aviso: pode tratar, só não pode vender nem abater.",
             "Terminou? Toque em Finalizar. A aplicação é enviada animal por animal.",

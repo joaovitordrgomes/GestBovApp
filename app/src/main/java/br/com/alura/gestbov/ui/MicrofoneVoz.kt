@@ -1,5 +1,11 @@
 package br.com.alura.gestbov.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -346,4 +352,40 @@ fun BotaoVoz(microfone: MicrofoneVoz, modifier: Modifier = Modifier) {
             )
         }
     )
+}
+
+/**
+ * O mesmo microfone, para ficar ao lado do botão principal da barra de baixo (Pesagem e Manejo):
+ * flutuando, ele cobria o "Digitar peso", a dose e o primeiro animal da lista.
+ */
+@Composable
+fun BotaoVozNaBarra(microfone: MicrofoneVoz, modifier: Modifier = Modifier) {
+    val ligado = microfone.ligado
+    if (!br.com.alura.gestbov.ui.theme.Aparencia.botaoVoz && !ligado) return
+    val cor = if (ligado) WarningText else br.com.alura.gestbov.ui.theme.AccentText
+    val forma = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.Column(
+        modifier
+            .widthIn(min = 76.dp)
+            .heightIn(min = 56.dp)
+            .clip(forma)
+            .background(if (ligado) WarningBg else br.com.alura.gestbov.ui.theme.SageSurface)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { microfone.alternar() }
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (ligado) "Microfone ligado. Toque para desligar" else "Ligar o microfone"
+            }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+    ) {
+        Icon(if (ligado) Icons.Outlined.Mic else Icons.Outlined.MicOff, contentDescription = null, tint = cor, modifier = Modifier.size(26.dp))
+        Text(
+            when {
+                !ligado -> "Falar"
+                microfone.ouvindo -> "Ouvindo"
+                else -> "Ligado"
+            },
+            style = MaterialTheme.typography.labelMedium, color = cor, maxLines = 1
+        )
+    }
 }

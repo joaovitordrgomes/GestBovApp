@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.HeartBroken
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,7 +68,8 @@ enum class AcaoAnimalLido(val titulo: String, val descricao: String, val icone: 
     PESAR("Pesar", "Abre a pesagem já com ele", Icons.Outlined.Scale),
     MANEJO("Manejo sanitário", "Aplicar vacina ou remédio nele", Icons.Outlined.HealthAndSafety),
     MOVER("Mover de estágio ou pasto", "Começa a lista com ele", Icons.Outlined.SwapHoriz),
-    ANOTACAO("Anotação de campo", "Registrar algo sobre ele", Icons.Outlined.EditNote)
+    ANOTACAO("Anotação de campo", "Registrar algo sobre ele", Icons.Outlined.EditNote),
+    MORTE("Registrar morte", "Tira do rebanho e guarda o histórico", Icons.Outlined.HeartBroken)
 }
 
 /** As ações que este perfil vê na janela do animal lido. */
@@ -78,6 +80,7 @@ fun acoesDoPerfil(perfil: PerfilTelas): List<AcaoAnimalLido> = AcaoAnimalLido.en
         AcaoAnimalLido.MANEJO -> perfil.manejo
         AcaoAnimalLido.MOVER -> perfil.mover
         AcaoAnimalLido.ANOTACAO -> perfil.anotacoes
+        AcaoAnimalLido.MORTE -> perfil.registrarMorte
     }
 }
 
@@ -170,6 +173,7 @@ private fun Cabecalho(animal: Animal) {
 @Composable
 private fun OpcaoAcao(acao: AcaoAnimalLido, onClick: () -> Unit) {
     val grande = letraGrande()
+    val perigo = acao == AcaoAnimalLido.MORTE
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -184,16 +188,16 @@ private fun OpcaoAcao(acao: AcaoAnimalLido, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .background(SageSurface, CircleShape),
+                .background(if (perigo) DangerBg else SageSurface, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(acao.icone, contentDescription = null, tint = AccentText, modifier = Modifier.size(26.dp))
+            Icon(acao.icone, contentDescription = null, tint = if (perigo) DangerText else AccentText, modifier = Modifier.size(26.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 acao.titulo,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = if (perigo) DangerText else TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

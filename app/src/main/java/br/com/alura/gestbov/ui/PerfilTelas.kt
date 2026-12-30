@@ -16,6 +16,7 @@ import br.com.alura.gestbov.ui.theme.Aparencia
  * | Lista de animais       |  ✓  |  ✓  |  ✓  |
  * | Cadastrar animal       |  ✓  |     |  ✓  |
  * | Editar a ficha         |  ✓  |     |     |
+ * | Registrar morte        |  ✓  |     |     |
  * | Excluir animal         | admin/gerente |  |  |
  * | Histórico              |  ✓  |  ✓  |     |
  * | Alertas (sino)         |  ✓  |  ✓  |     |
@@ -38,6 +39,8 @@ enum class PerfilTelas(val rotulo: String) {
     /** O peão cadastra no curral (é para isso que o app existe). */
     val cadastrar: Boolean get() = this != VETERINARIO
     val editarFicha: Boolean get() = this == COMPLETO
+    /** Os cargos que a base aceita em POST /animais/{id}/saida. O peão entra quando ela liberar. */
+    val registrarMorte: Boolean get() = this == COMPLETO
     val historico: Boolean get() = this != CAMPO
     val alertas: Boolean get() = this != CAMPO
     val resumo: Boolean get() = this != CAMPO

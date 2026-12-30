@@ -127,7 +127,9 @@ data class ListasCadastro(
     /** Por que a lista de protocolos da base não veio (null = veio, ou ainda não tentou). */
     val erroProtocolos: String? = null,
     /** Faixa de peso de cada estágio (só os que têm peso mínimo ou máximo no site). */
-    val faixas: List<FaixaEstagio> = emptyList()
+    val faixas: List<FaixaEstagio> = emptyList(),
+    /** Em que pasto fica cada lote da base (trocar de pasto é trocar de lote). */
+    val vinculos: List<br.com.alura.gestbov.data.VinculoPasto> = emptyList()
 )
 
 /** Estágio com a faixa de peso lançada no site (null = sem limite daquele lado). */

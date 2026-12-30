@@ -55,12 +55,15 @@ fun FaixaConexao(
     pendentesTransferencias: Int = 0,
     /** Edições pela ficha feitas sem internet, esperando envio. */
     pendentesEdicoes: Int = 0,
+    /** Mortes registradas sem internet, esperando envio. */
+    pendentesMortes: Int = 0,
     /** Fotos da pesagem esperando envio. Sobem sozinhas: não contam para o "Enviar agora". */
     pendentesFotos: Int = 0,
     /** true = as fotos só sobem no Wi-Fi (a faixa avisa). */
     fotosSoNoWifi: Boolean = false
 ) {
-    val pendentes = pendentesAnimais + pendentesAplicacoes + pendentesPesagens + pendentesTransferencias + pendentesEdicoes
+    val pendentes = pendentesAnimais + pendentesAplicacoes + pendentesPesagens + pendentesTransferencias +
+            pendentesEdicoes + pendentesMortes
     val partes = listOfNotNull(
         pendentesAnimais.takeIf { it > 0 }?.let { "$it ${if (it == 1) "animal" else "animais"}" },
         pendentesAplicacoes.takeIf { it > 0 }?.let { "$it ${if (it == 1) "aplicação" else "aplicações"}" },
@@ -68,6 +71,7 @@ fun FaixaConexao(
         pendentesTransferencias.takeIf { it > 0 }
             ?.let { "$it ${if (it == 1) "troca de lote/pasto" else "trocas de lote/pasto"}" },
         pendentesEdicoes.takeIf { it > 0 }?.let { "$it ${if (it == 1) "edição" else "edições"}" },
+        pendentesMortes.takeIf { it > 0 }?.let { "$it ${if (it == 1) "morte" else "mortes"}" },
         pendentesFotos.takeIf { it > 0 }
             ?.let { "$it ${if (it == 1) "foto" else "fotos"}" + if (fotosSoNoWifi) " (só no Wi-Fi)" else "" }
     )

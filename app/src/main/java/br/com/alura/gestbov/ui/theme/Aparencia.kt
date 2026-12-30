@@ -33,10 +33,8 @@ object Aparencia {
     val OPCOES_SEGUNDOS_DESFAZER = listOf(3, 5, 8, 10)
     const val SEGUNDOS_DESFAZER_PADRAO = 5
 
-    /** Peso de saída (abate) usado na previsão da ficha. */
-    const val PESO_ABATE_PADRAO = 540
-    const val PESO_ABATE_MINIMO = 300
-    const val PESO_ABATE_MAXIMO = 900
+    /** Peso de saída usado na previsão da ficha. Sem mínimo nem máximo: cada fazenda põe o seu. */
+    const val PESO_SAIDA_PADRAO = 540
 
     var escalaFonte by mutableStateOf(FONTE_NORMAL)
         private set
@@ -54,8 +52,8 @@ object Aparencia {
     /** Fotos da pesagem também pelos dados móveis. Desligado = só no Wi-Fi. */
     var fotosDadosMoveis by mutableStateOf(false)
         private set
-    /** Peso de saída para abate (kg): a ficha prevê quando o animal chega nele. */
-    var pesoAbateKg by mutableStateOf(PESO_ABATE_PADRAO)
+    /** Peso de saída (kg): a ficha prevê quando o animal chega nele. */
+    var pesoSaidaKg by mutableStateOf(PESO_SAIDA_PADRAO)
         private set
     /** Notificação: registros só no celular há mais de 1 dia. */
     var avisoParados by mutableStateOf(true)
@@ -128,7 +126,8 @@ object Aparencia {
         envioSegundoPlano = p.getBoolean("envio_segundo_plano", true)
         fotosDadosMoveis = p.getBoolean("fotos_dados_moveis", false)
         avisoParados = p.getBoolean("aviso_parados", true)
-        pesoAbateKg = p.getInt("peso_abate_kg", PESO_ABATE_PADRAO).coerceIn(PESO_ABATE_MINIMO, PESO_ABATE_MAXIMO)
+        // a chave guardada continua a antiga, para não perder o peso de quem já escolheu
+        pesoSaidaKg = p.getInt("peso_abate_kg", PESO_SAIDA_PADRAO).takeIf { it > 0 } ?: PESO_SAIDA_PADRAO
         avisoRecusas = p.getBoolean("aviso_recusas", true)
         avisoCarencia = p.getBoolean("aviso_carencia", true)
         botaoAjuda = p.getBoolean("botao_ajuda", true)
@@ -253,10 +252,10 @@ object Aparencia {
         prefs?.edit()?.putInt("segundos_desfazer", v)?.apply()
     }
 
-    fun definirPesoAbate(kg: Int) {
-        val v = kg.coerceIn(PESO_ABATE_MINIMO, PESO_ABATE_MAXIMO)
-        pesoAbateKg = v
-        prefs?.edit()?.putInt("peso_abate_kg", v)?.apply()
+    fun definirPesoSaida(kg: Int) {
+        if (kg <= 0) return
+        pesoSaidaKg = kg
+        prefs?.edit()?.putInt("peso_abate_kg", kg)?.apply()
     }
 
     fun definirAvisoParados(valor: Boolean) {

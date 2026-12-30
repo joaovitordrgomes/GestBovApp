@@ -123,6 +123,14 @@ interface GestBovApi {
         @Header("Idempotency-Key") chave: String? = null
     ): Response<JsonElement>
 
+    /** Saída do rebanho. Hoje o app só registra morte (status "morto"). */
+    @POST("animais/{animal_id}/saida")
+    suspend fun registrarSaida(
+        @Path("animal_id") animalId: String,
+        @Body body: RegistrarSaidaRequest,
+        @Header("Idempotency-Key") chave: String? = null
+    ): Response<JsonElement>
+
     /**
      * Foto da pesagem. Contrato em docs/fotos.md do backend. Campo null não é enviado. Use a API de
      * [ApiClient.criarParaFotos]: o limite de tempo normal é curto para o tamanho do arquivo.
@@ -198,6 +206,14 @@ interface GestBovApi {
     /** Planos da fazenda. 404 = a base ainda não tem a função: o app a esconde. */
     @GET("planos-sanitarios")
     suspend fun listarPlanosSanitarios(): JsonElement
+
+    /** Todos os produtos da primeira etapa, numa vez só. Repetir com a mesma chave não aplica de novo. */
+    @POST("animais/{animal_id}/protocolo")
+    suspend fun aplicarProtocolo(
+        @Path("animal_id") animalId: String,
+        @Body body: AplicarProtocoloRequest,
+        @Header("Idempotency-Key") chave: String
+    ): Response<JsonElement>
 
     // -------------------------------------------------- protocolos do animal
     // Rotas PROPOSTAS: a base já calcula as pendências, mas ainda não as publica. O formato é lido

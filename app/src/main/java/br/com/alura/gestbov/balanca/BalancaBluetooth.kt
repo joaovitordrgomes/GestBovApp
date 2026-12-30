@@ -11,10 +11,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
+import br.com.alura.gestbov.bastao.CapturaAparelho
 import br.com.alura.gestbov.bastao.DispositivoPareado
 import br.com.alura.gestbov.bastao.EstadoBastao
 import br.com.alura.gestbov.bastao.LeitorLinhas
 import br.com.alura.gestbov.bastao.StatusBastao
+import br.com.alura.gestbov.bastao.TipoAparelho
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +80,9 @@ class BalancaBluetooth(
     )
     val pesosEstaveis: SharedFlow<Double> = _pesosEstaveis.asSharedFlow()
 
+    /** O que o aparelho manda, sem filtro, para a tela "Testar aparelho". */
+    val captura = CapturaAparelho(TipoAparelho.BALANCA)
+
     private var job: Job? = null
 
     @Volatile
@@ -103,6 +108,16 @@ class BalancaBluetooth(
                 compareByDescending<DispositivoPareado> { pareceBalanca(it.nome) }
                     .thenBy { it.nome.lowercase() }
             )
+    }
+
+    /** O aparelho escolhido só tem Bluetooth de baixa energia (BLE), que o app ainda não usa. */
+    @SuppressLint("MissingPermission")
+    fun salvoSoBle(): Boolean {
+        val endereco = enderecoSalvo ?: return false
+        if (!temPermissao()) return false
+        return runCatching {
+            adapter?.getRemoteDevice(endereco)?.type == BluetoothDevice.DEVICE_TYPE_LE
+        }.getOrDefault(false)
     }
 
     fun conectarSalvo() {
@@ -141,6 +156,7 @@ class BalancaBluetooth(
         }
         val nome = runCatching { dispositivo.name }.getOrNull() ?: endereco
         val leitor = LeitorLinhas()
+        val interpretador = InterpretadorPeso()
         val filtro = FiltroEstabilidade()
         var tentativas = 0
 
@@ -168,6 +184,8 @@ class BalancaBluetooth(
                 if (!isActive) break
                 tentativas = 0
                 leitor.limpar()
+                interpretador.limpar()
+                captura.novaConexao()
                 filtro.limpar()
                 publicar(EstadoBastao(StatusBastao.CONECTADO, nome))
                 Log.i(TAG, "conectado a $nome")
@@ -177,8 +195,9 @@ class BalancaBluetooth(
                 while (isActive) {
                     val n = entrada.read(buffer)
                     if (n < 0) throw IOException("fim do fluxo")
+                    captura.receber(buffer, n)
                     for (linha in leitor.alimentar(buffer, n)) {
-                        val leitura = extrairPesoBalanca(linha) ?: continue
+                        val leitura = interpretador.ler(linha) ?: continue
                         _ultimaComunicacao.value = System.currentTimeMillis()
                         val estavel = filtro.alimentar(leitura.kg)
                         if (isActive) {

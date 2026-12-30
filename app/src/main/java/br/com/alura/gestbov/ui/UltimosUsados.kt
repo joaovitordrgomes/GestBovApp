@@ -5,16 +5,16 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import br.com.alura.gestbov.data.PrefsDaFazenda
 
 /**
  * Último lote e último pasto usados (pesagem, conferência, mover animais). No curral o peão
  * quase sempre repete o lote do dia: ele aparece no topo das listas, marcado "último usado",
- * e é um toque só. Fica no celular (sobrevive a fechar o app).
+ * e é um toque só. Fica no celular (sobrevive a fechar o app), separado por fazenda.
  *
  * Os valores são estados do Compose: a lista reordena sozinha quando mudam.
  */
 object UltimosUsados {
-    private const val ARQUIVO = "gestbov_ultimos_usados"
     private var prefs: SharedPreferences? = null
 
     var lote by mutableStateOf<String?>(null)
@@ -22,10 +22,9 @@ object UltimosUsados {
     var pasto by mutableStateOf<String?>(null)
         private set
 
-    /** Chamar no onCreate da Activity, antes do setContent (junto com o Aparencia.iniciar). */
-    fun iniciar(contexto: Context) {
-        if (prefs != null) return
-        val p = contexto.applicationContext.getSharedPreferences(ARQUIVO, Context.MODE_PRIVATE)
+    /** Lê os da fazenda da conta aberta. O ViewModel chama ao entrar, ao trocar e ao sair da conta. */
+    fun abrir(contexto: Context) {
+        val p = PrefsDaFazenda.abrir(contexto, PrefsDaFazenda.ULTIMOS)
         prefs = p
         lote = p.getString("lote", null)
         pasto = p.getString("pasto", null)

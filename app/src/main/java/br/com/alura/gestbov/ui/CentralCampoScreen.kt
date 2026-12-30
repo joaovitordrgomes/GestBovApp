@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +48,18 @@ fun CentralCampoScreen(
     bastao: BastaoBluetooth,
     balanca: BalancaBluetooth,
     onVoltar: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Só cargo dev vê o "Testar aparelho": para o cliente não serve. */
+    modoDesenvolvedor: Boolean = false
 ) {
+    var testando by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    if (testando && modoDesenvolvedor) {
+        androidx.activity.compose.BackHandler { testando = false }
+        TestarAparelhoScreen(bastao, balanca, onVoltar = { testando = false }, modifier = modifier)
+        return
+    }
     val estadoBastao by bastao.estado.collectAsStateWithLifecycle()
     val estadoBalanca by balanca.estado.collectAsStateWithLifecycle()
     val pesoAoVivo by balanca.aoVivo.collectAsStateWithLifecycle()
@@ -106,6 +118,21 @@ fun CentralCampoScreen(
                             BotaoBalanca(balanca, compacto = true)
                         }
                     }
+                }
+            }
+            if (modoDesenvolvedor) item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Bastão ou balança de outra marca? Teste antes de usar no curral.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { testando = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentIcon)
+                    ) { Text("Testar aparelho", style = MaterialTheme.typography.titleSmall, color = AccentText) }
                 }
             }
         }

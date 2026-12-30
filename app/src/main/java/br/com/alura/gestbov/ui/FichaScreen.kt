@@ -152,7 +152,9 @@ fun FichaScreen(
     /** Anotações de campo deste animal (as mais recentes primeiro). */
     anotacoes: List<AnotacaoCampo> = emptyList(),
     /** Protocolos do animal. null = a base não tem a função: o cartão não aparece. */
-    protocolos: ProtocolosNaFicha? = null
+    protocolos: ProtocolosNaFicha? = null,
+    /** Abre o registro de morte. null = o cargo não pode. */
+    onRegistrarMorte: (() -> Unit)? = null
 ) {
     var editando by remember { mutableStateOf(false) }
     // campo em que a edição abre (null = topo)
@@ -341,6 +343,14 @@ fun FichaScreen(
 
             item(key = "resumo") { CardResumo(animal, ficha) }
             item(key = "desempenho") { CardDesempenho(animal, ficha, eventosAnimal) }
+
+            // longe dos botões do dia a dia, mas acima do histórico, que pode ser bem comprido
+            if (onRegistrarMorte != null) item(key = "morte") {
+                TextButton(
+                    onClick = onRegistrarMorte,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) { Text("Registrar morte", color = br.com.alura.gestbov.ui.theme.DangerText) }
+            }
 
             item(key = "historicoAtividades") {
                 CardHistoricoAtividades(
@@ -561,16 +571,16 @@ private fun CardResumo(animal: Animal, ficha: FichaSanitaria) {
     }
 }
 
-/** Ganho por dia (GMD) e previsão de saída para abate. */
+/** Ganho por dia (GMD) e previsão de saída. */
 @Composable
 private fun CardDesempenho(animal: Animal, ficha: FichaSanitaria, eventos: List<Evento>) {
     val d = ficha.detalhe
-    val pesoAbate = br.com.alura.gestbov.ui.theme.Aparencia.pesoAbateKg
-    val desempenho = remember(eventos, d?.dataEntrada, d?.pesoEntrada, animal.pesoAtual, animal.pesoEntrada, pesoAbate) {
+    val pesoSaida = br.com.alura.gestbov.ui.theme.Aparencia.pesoSaidaKg
+    val desempenho = remember(eventos, d?.dataEntrada, d?.pesoEntrada, animal.pesoAtual, animal.pesoEntrada, pesoSaida) {
         val pesoEntrada = d?.pesoEntrada ?: animal.pesoEntrada
         val entradaEm = d?.dataEntrada?.take(10)?.deDataParaMillis()
             ?: animal.criadoEm.takeIf { pesoEntrada != null }
-        calcularDesempenho(pontosDePeso(eventos, entradaEm, pesoEntrada), animal.pesoAtual, pesoAbate.toDouble())
+        calcularDesempenho(pontosDePeso(eventos, entradaEm, pesoEntrada), animal.pesoAtual, pesoSaida.toDouble())
     }
     CardFicha("Desempenho") {
         if (desempenho == null) {
@@ -596,7 +606,7 @@ private fun CardDesempenho(animal: Animal, ficha: FichaSanitaria, eventos: List<
             )
         }
         InfoCampo(
-            "Previsão de saída ($pesoAbate kg)",
+            "Previsão de saída ($pesoSaida kg)",
             when {
                 desempenho.jaNoPeso -> "Já está no peso de saída."
                 desempenho.previsaoAbate != null -> "Por volta de ${desempenho.previsaoAbate.toDataTexto()}"
